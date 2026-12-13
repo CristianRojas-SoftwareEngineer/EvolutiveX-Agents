@@ -13,15 +13,7 @@
 // la narración no espera nunca a una operación manual. Límites aceptados: un
 // PID reutilizado por otro proceso bloquea de más (lado seguro) y se resuelve
 // borrando el directorio a mano, como indica el mensaje.
-import {
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   ensureStateDir,
@@ -29,6 +21,13 @@ import {
   voiceOperationLockPath,
 } from "../lib/state-dir.js";
 import { isAlive } from "../lib/process.js";
+import {
+  claimStaleLock,
+  readOwnerPid,
+  releaseOwnedLockDir,
+  STALE_CLAIM_MS,
+  sweepStaleClaims,
+} from "../lib/rename-claim.js";
 
 /** Exit de narrate-ctl cuando otra operación de voz tiene el bloqueo. */
 export const LOCK_BUSY_EXIT = 6;
@@ -56,8 +55,7 @@ export function withVoiceOperationLock(fn: () => number): number {
   } finally {
     // Solo se libera lo que sigue siendo nuestro: si otro proceso reclamó y
     // recreó el directorio, borrarlo aquí expulsaría al dueño vigente.
-    if (readOwner() === process.pid)
-      rmSync(voiceOperationLockPath(), { recursive: true, force: true });
+    releaseOwnedLockDir(voiceOperationLockPath());
   }
 }
 
@@ -78,50 +76,31 @@ function runNested(fn: () => number): number {
  */
 // Restos de una reclamación interrumpida por un crash entre el renombre y el
 // borrado: solo se barren los envejecidos, nunca uno en curso.
-const STALE_CLAIM_MS = 60_000;
-
-function sweepStaleClaims(): void {
-  const prefix = `${basename(voiceOperationLockPath())}.reclamar-`;
-  try {
-    for (const name of readdirSync(stateDir())) {
-      if (!name.startsWith(prefix)) continue;
-      const dir = join(stateDir(), name);
-      try {
-        if (Date.now() - statSync(dir).mtimeMs > STALE_CLAIM_MS)
-          rmSync(dir, { recursive: true, force: true });
-      } catch {
-        // Mejor esfuerzo: la próxima adquisición lo reintenta.
-      }
-    }
-  } catch {
-    // Sin state dir legible no hay nada que barrer.
-  }
+function sweepStaleOperationClaims(): void {
+  sweepStaleClaims(
+    stateDir(),
+    `${basename(voiceOperationLockPath())}.reclamar-`,
+    STALE_CLAIM_MS,
+    true,
+  );
 }
 
 function acquire(): boolean {
   ensureStateDir();
-  sweepStaleClaims();
+  sweepStaleOperationClaims();
   if (tryCreate()) return true;
   const owner = readOwner();
   if (owner === undefined || isAlive(owner)) return false;
   const lockDir = voiceOperationLockPath();
   const claimDir = `${lockDir}.reclamar-${process.pid}`;
-  try {
-    renameSync(lockDir, claimDir);
-  } catch {
-    return false; // Otro proceso ganó el renombre o el directorio ya no está.
-  }
-  const claimed = readOwnerIn(claimDir);
-  if (claimed !== undefined && isAlive(claimed)) {
-    // El dueño cambió bajo nuestros pies: restaurar y ceder.
-    try {
-      renameSync(claimDir, lockDir);
-    } catch {
-      // Si no se puede restaurar, el nuevo dueño manda.
-    }
-    return false;
-  }
-  rmSync(claimDir, { recursive: true, force: true });
+  const claimed = claimStaleLock(
+    lockDir,
+    claimDir,
+    () => readOwnerPid(claimDir),
+    isAlive,
+    true,
+  );
+  if (!claimed) return false;
   return tryCreate();
 }
 
@@ -152,15 +131,5 @@ function tryCreate(): boolean {
 
 /** PID del dueño del bloqueo vigente, o undefined si falta o es ilegible. */
 function readOwner(): number | undefined {
-  return readOwnerIn(voiceOperationLockPath());
-}
-
-function readOwnerIn(dir: string): number | undefined {
-  try {
-    const raw = readFileSync(join(dir, "owner"), "utf8");
-    const pid = Number(raw.trim());
-    return Number.isInteger(pid) && pid > 0 ? pid : undefined;
-  } catch {
-    return undefined;
-  }
+  return readOwnerPid(voiceOperationLockPath());
 }

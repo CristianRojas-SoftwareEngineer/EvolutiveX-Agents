@@ -30,25 +30,43 @@ export type BlockTiming = {
 type DayData = Record<string, { h: number; d?: number }>;
 
 export const blocks = new Map<string, BlockTiming>();
-const dayBuckets = new Map<string, { data: DayData; bytes: number }>();
 let storeLoaded: Promise<void> | undefined;
 const pendingKeys = new Set<string>();
 let flushTimer: Timer | undefined;
+// Segmento propio (la sesión del host) dentro de la clave de cada día y las
+// entradas que esta sesión ha fijado por día, acumuladas para escribir solo
+// su clave: ninguna sesión escribe la clave de otra.
+let sessionSegment: string | undefined;
+const ownBuckets = new Map<string, DayData>();
+// Cadena de volcados: un volcado nuevo espera al anterior, para que dos
+// escrituras solapadas de la misma sesión no lleguen al store desordenadas.
+let flushChain: Promise<void> = Promise.resolve();
 
 const bucketBytes = (key: string, data: DayData) =>
   key.length + JSON.stringify(data).length + 4;
 
-// Desaloja en orden cronológico (FIFO) los buckets diarios más antiguos
-// mientras el peso estimado del store supere MAX_STORE_BYTES (3.5 MiB).
+const dayOfKey = (key: string) => key.slice(DAY_PREFIX.length).split("/")[0]!;
+
+// Desaloja en orden cronológico (FIFO) las claves más antiguas mientras el
+// peso estimado del store supere MAX_STORE_BYTES (3.5 MiB). La decisión se
+// toma con un escaneo fresco de claves y contenidos, nunca con la foto de la
+// carga: otra sesión puede haber actualizado o añadido claves desde entonces.
 async function enforceStoreBudget($: EngineInterface, keepDay?: string) {
+  const keys = (await $.store.keys()).filter((k) => k.startsWith(DAY_PREFIX));
+  const entries: { key: string; day: string; bytes: number }[] = [];
   let total = 0;
-  for (const b of dayBuckets.values()) total += b.bytes;
-  while (total > MAX_STORE_BYTES) {
-    const oldestKey = [...dayBuckets.keys()].sort().find((k) => k !== keepDay);
-    if (!oldestKey) break;
-    total -= dayBuckets.get(oldestKey)!.bytes;
-    dayBuckets.delete(oldestKey);
-    await $.store.delete(oldestKey);
+  for (const key of keys) {
+    const data = ((await $.store.get(key)) ?? {}) as DayData;
+    const bytes = bucketBytes(key, data);
+    entries.push({ key, day: dayOfKey(key), bytes });
+    total += bytes;
+  }
+  entries.sort((a, b) => (a.key < b.key ? -1 : 1));
+  for (const entry of entries) {
+    if (total <= MAX_STORE_BYTES) break;
+    if (entry.day === keepDay) continue;
+    await $.store.delete(entry.key);
+    total -= entry.bytes;
   }
 }
 
@@ -58,29 +76,74 @@ function dayOf(ms: number): string {
   return `${f.getFullYear()}-${pad2(f.getMonth() + 1)}-${pad2(f.getDate())}`;
 }
 
+// Segmento de la sesión del host para sus claves del store, resuelto una vez
+// y normalizado a caracteres seguros para una clave. Sin `$.session.id()`
+// (host sin esa superficie) todas las sesiones compartirían el segmento de
+// reserva: se degrada a la clave compartida anterior en vez de fallar.
+async function resolveSessionSegment($: EngineInterface): Promise<string> {
+  sessionSegment ??= await (async () => {
+    try {
+      const id = await $.session.id();
+      const clean = id
+        .replace(/[^A-Za-z0-9_-]/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 64);
+      return clean || "session";
+    } catch {
+      return "session";
+    }
+  })();
+  return sessionSegment;
+}
+
 // Carga el store una sola vez por carga del módulo: borra los días vencidos
 // o que excedan el presupuesto de bytes y vuelca el resto en `blocks` sin
-// pisar lo que ya haya en memoria.
+// pisar lo que ya haya en memoria. Fusiona por día la clave antigua
+// compartida (`days/<día>`, solo lectura) con las claves por sesión
+// (`days/<día>/<sesión>`), en ese orden: lo más nuevo gana por clave.
 export function loadStore($: EngineInterface): Promise<void> {
   // Una carga fallida no se cachea para siempre: se olvida la promesa
   // rechazada y el siguiente render/persistencia reintenta (el guard cuenta
   // los fallos y apaga el transcript si se repiten). El catch adjunto solo
   // resetea; la promesa devuelta sigue rechazando para quien espera.
   storeLoaded ??= (async () => {
+    await resolveSessionSegment($);
     const cutoff = dayOf(Date.now() - RETENTION_DAYS * 86_400_000);
     const dayKeys = (await $.store.keys())
       .filter((k) => k.startsWith(DAY_PREFIX))
       .sort();
+    const entries: {
+      key: string;
+      day: string;
+      data: DayData;
+      bytes: number;
+    }[] = [];
     for (const key of dayKeys) {
-      if (key.slice(DAY_PREFIX.length) < cutoff) {
+      const day = dayOfKey(key);
+      if (day < cutoff) {
         await $.store.delete(key);
         continue;
       }
       const data = ((await $.store.get(key)) ?? {}) as DayData;
-      dayBuckets.set(key, { data, bytes: bucketBytes(key, data) });
+      entries.push({ key, day, data, bytes: bucketBytes(key, data) });
     }
-    await enforceStoreBudget($);
-    for (const { data } of dayBuckets.values()) {
+    let total = entries.reduce((sum, e) => sum + e.bytes, 0);
+    const survivors: typeof entries = [];
+    for (const entry of entries) {
+      if (total > MAX_STORE_BYTES) {
+        await $.store.delete(entry.key);
+        total -= entry.bytes;
+        continue;
+      }
+      survivors.push(entry);
+    }
+    const mergedDays = new Map<string, DayData>();
+    for (const { day, data } of survivors) {
+      const merged = mergedDays.get(day) ?? {};
+      Object.assign(merged, data);
+      mergedDays.set(day, merged);
+    }
+    for (const data of mergedDays.values()) {
       for (const [blockKey, { h, d }] of Object.entries(data)) {
         if (!blocks.has(blockKey) || !blocks.get(blockKey)!.fromEvent) {
           blocks.set(blockKey, { time: h, duration: d, fromEvent: true });
@@ -141,19 +204,25 @@ export function pinTiming(
 // nombre `flush`.
 export function markForSave($: EngineInterface, blockKey: string): void {
   pendingKeys.add(blockKey);
-  flushTimer ??= $.clock.after(1000, () =>
-    flush($).then(
-      () => recordSuccess("flush"),
-      (err: unknown) => recordFailure($, "flush", messageOf(err)),
-    ),
-  );
+  flushTimer ??= $.clock.after(1000, () => {
+    flushChain = flushChain.then(async () => {
+      try {
+        await flush($);
+        recordSuccess("flush");
+      } catch (err) {
+        await recordFailure($, "flush", messageOf(err));
+      }
+    });
+  });
 }
 
-// Escribe las claves pendientes en el bucket del día de su hora. Relee cada
-// bucket y lo fusiona antes de escribir, para no pisar otra sesión concurrente,
-// garantizando que el store no supere MAX_STORE_BYTES.
+// Escribe las claves pendientes solo en la clave propia de la sesión
+// (`days/<día>/<sesión>`, acumulada en memoria): ninguna otra sesión escribe
+// esa clave, así que sus entradas no pueden pisarse entre sí. Antes de
+// escribir se desalojan en fresco las claves que excedan el presupuesto.
 async function flush($: EngineInterface): Promise<void> {
   flushTimer = undefined;
+  const segment = await resolveSessionSegment($);
   const byDay = new Map<string, DayData>();
   for (const blockKey of pendingKeys) {
     const entry = blocks.get(blockKey);
@@ -165,27 +234,19 @@ async function flush($: EngineInterface): Promise<void> {
   }
   pendingKeys.clear();
   for (const [day, entries] of byDay) {
-    // Releer el bucket recién antes de fusionar: otra sesión pudo escribir
-    // en el store después de nuestra carga, y el bucket cacheado no debe
-    // pisar lo que ella guardó (la fusión es por clave; gana la más nueva).
-    const fresh = (await $.store.get(day)) as DayData | null;
-    const merged = { ...dayBuckets.get(day)?.data, ...fresh, ...entries };
-    dayBuckets.set(day, { data: merged, bytes: bucketBytes(day, merged) });
+    const own = ownBuckets.get(day) ?? {};
+    Object.assign(own, entries);
+    ownBuckets.set(day, own);
+    const key = `${day}/${segment}`;
     await enforceStoreBudget($, day);
     try {
-      await $.store.set(day, merged);
+      await $.store.set(key, own);
     } catch {
-      const oldest = (await $.store.keys())
-        .filter((k) => k.startsWith(DAY_PREFIX) && k !== day)
-        .sort()[0];
-      if (oldest) {
-        dayBuckets.delete(oldest);
-        await $.store.delete(oldest);
-        try {
-          await $.store.set(day, merged);
-        } catch {
-          // Sin espacio ni tras liberar el día más antiguo: se descarta este guardado.
-        }
+      await enforceStoreBudget($, day);
+      try {
+        await $.store.set(key, own);
+      } catch {
+        // Sin espacio ni tras desalojar lo más antiguo: se descarta este guardado.
       }
     }
   }

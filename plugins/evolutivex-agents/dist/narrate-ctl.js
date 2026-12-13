@@ -3331,7 +3331,7 @@ var require_commander = __commonJS({
 });
 
 // src/narrate-ctl.ts
-import { rmSync as rmSync6 } from "node:fs";
+import { rmSync as rmSync7 } from "node:fs";
 import { parseArgs } from "node:util";
 
 // src/lib/voice-name.ts
@@ -3544,16 +3544,66 @@ function readOrUndefined(path) {
 }
 
 // src/voice/operation-lock.ts
+import { mkdirSync as mkdirSync2, rmSync as rmSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { basename, join as join4 } from "node:path";
+
+// src/lib/rename-claim.ts
 import {
-  mkdirSync as mkdirSync2,
   readdirSync,
   readFileSync as readFileSync3,
   renameSync as renameSync2,
   rmSync as rmSync2,
-  statSync as statSync2,
-  writeFileSync as writeFileSync2
+  statSync as statSync2
 } from "node:fs";
-import { basename, join as join3 } from "node:path";
+import { join as join3 } from "node:path";
+var STALE_CLAIM_MS = 6e4;
+function removePath(path, recursive) {
+  rmSync2(path, recursive ? { recursive: true, force: true } : { force: true });
+}
+function readOwnerPid(dir) {
+  try {
+    const pid = Number(readFileSync3(join3(dir, "owner"), "utf8").trim());
+    return Number.isInteger(pid) && pid > 0 ? pid : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function claimStaleLock(lockPath, claimPath, readClaimedOwner, isAliveOwner, recursive) {
+  try {
+    renameSync2(lockPath, claimPath);
+  } catch {
+    return false;
+  }
+  const claimed = readClaimedOwner();
+  if (claimed !== void 0 && isAliveOwner(claimed)) {
+    try {
+      renameSync2(claimPath, lockPath);
+    } catch {
+    }
+    return false;
+  }
+  removePath(claimPath, recursive);
+  return true;
+}
+function releaseOwnedLockDir(lockDir) {
+  if (readOwnerPid(lockDir) === process.pid) removePath(lockDir, true);
+}
+function sweepStaleClaims(dir, prefix, maxAgeMs, recursive) {
+  try {
+    for (const name of readdirSync(dir)) {
+      if (!name.startsWith(prefix)) continue;
+      const path = join3(dir, name);
+      try {
+        if (Date.now() - statSync2(path).mtimeMs > maxAgeMs)
+          removePath(path, recursive);
+      } catch {
+      }
+    }
+  } catch {
+  }
+}
+
+// src/voice/operation-lock.ts
 var LOCK_BUSY_EXIT = 6;
 var depth = 0;
 function withVoiceOperationLock(fn) {
@@ -3567,8 +3617,7 @@ function withVoiceOperationLock(fn) {
   try {
     return runNested(fn);
   } finally {
-    if (readOwner() === process.pid)
-      rmSync2(voiceOperationLockPath(), { recursive: true, force: true });
+    releaseOwnedLockDir(voiceOperationLockPath());
   }
 }
 function runNested(fn) {
@@ -3579,44 +3628,30 @@ function runNested(fn) {
     depth -= 1;
   }
 }
-var STALE_CLAIM_MS = 6e4;
-function sweepStaleClaims() {
-  const prefix = `${basename(voiceOperationLockPath())}.reclamar-`;
-  try {
-    for (const name of readdirSync(stateDir())) {
-      if (!name.startsWith(prefix)) continue;
-      const dir = join3(stateDir(), name);
-      try {
-        if (Date.now() - statSync2(dir).mtimeMs > STALE_CLAIM_MS)
-          rmSync2(dir, { recursive: true, force: true });
-      } catch {
-      }
-    }
-  } catch {
-  }
+function sweepStaleOperationClaims() {
+  sweepStaleClaims(
+    stateDir(),
+    `${basename(voiceOperationLockPath())}.reclamar-`,
+    STALE_CLAIM_MS,
+    true
+  );
 }
 function acquire() {
   ensureStateDir();
-  sweepStaleClaims();
+  sweepStaleOperationClaims();
   if (tryCreate()) return true;
   const owner = readOwner();
   if (owner === void 0 || isAlive(owner)) return false;
   const lockDir = voiceOperationLockPath();
   const claimDir = `${lockDir}.reclamar-${process.pid}`;
-  try {
-    renameSync2(lockDir, claimDir);
-  } catch {
-    return false;
-  }
-  const claimed = readOwnerIn(claimDir);
-  if (claimed !== void 0 && isAlive(claimed)) {
-    try {
-      renameSync2(claimDir, lockDir);
-    } catch {
-    }
-    return false;
-  }
-  rmSync2(claimDir, { recursive: true, force: true });
+  const claimed = claimStaleLock(
+    lockDir,
+    claimDir,
+    () => readOwnerPid(claimDir),
+    isAlive,
+    true
+  );
+  if (!claimed) return false;
   return tryCreate();
 }
 function tryCreate() {
@@ -3628,31 +3663,22 @@ function tryCreate() {
     throw err;
   }
   try {
-    writeFileSync2(join3(dir, "owner"), String(process.pid), {
+    writeFileSync2(join4(dir, "owner"), String(process.pid), {
       encoding: "utf8",
       mode: 384
     });
   } catch (err) {
-    rmSync2(dir, { recursive: true, force: true });
+    rmSync3(dir, { recursive: true, force: true });
     throw err;
   }
   return true;
 }
 function readOwner() {
-  return readOwnerIn(voiceOperationLockPath());
-}
-function readOwnerIn(dir) {
-  try {
-    const raw = readFileSync3(join3(dir, "owner"), "utf8");
-    const pid = Number(raw.trim());
-    return Number.isInteger(pid) && pid > 0 ? pid : void 0;
-  } catch {
-    return void 0;
-  }
+  return readOwnerPid(voiceOperationLockPath());
 }
 
 // src/voice/custom-display-name.ts
-import { readFileSync as readFileSync4, renameSync as renameSync3, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { readFileSync as readFileSync4, renameSync as renameSync3, rmSync as rmSync4, writeFileSync as writeFileSync3 } from "node:fs";
 
 // src/voice/voice.ts
 var FACTORY_VOICES = ["default", "ryan", "vivian"];
@@ -3719,25 +3745,25 @@ function readCustomDisplayName() {
   }
 }
 function removeCustomDisplayName() {
-  rmSync3(customDisplayNamePath(), { force: true });
+  rmSync4(customDisplayNamePath(), { force: true });
 }
 
 // src/notifications/notifier-diagnostic.ts
 import { existsSync as existsSync5 } from "node:fs";
-import { delimiter as delimiter2, join as join7 } from "node:path";
+import { delimiter as delimiter2, join as join8 } from "node:path";
 
 // src/notifications/event-image-paths.ts
 import { existsSync as existsSync2 } from "node:fs";
-import { dirname, join as join4, resolve as resolvePath } from "node:path";
+import { dirname, join as join5, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 function resolvePluginRoot(metaUrl = import.meta.url) {
   let dir = dirname(fileURLToPath(metaUrl));
   for (let i = 0; i < 4; i++) {
-    if (existsSync2(join4(dir, "assets", "notifications"))) {
+    if (existsSync2(join5(dir, "assets", "notifications"))) {
       return dir;
     }
-    const packagedRoot = join4(dir, "plugins", "evolutivex-agents");
-    if (existsSync2(join4(packagedRoot, "assets", "notifications"))) {
+    const packagedRoot = join5(dir, "plugins", "evolutivex-agents");
+    if (existsSync2(join5(packagedRoot, "assets", "notifications"))) {
       return packagedRoot;
     }
     const parent = resolvePath(dir, "..");
@@ -3770,11 +3796,11 @@ import {
   existsSync as existsSync4,
   mkdirSync as mkdirSync3,
   readFileSync as readFileSync6,
-  rmSync as rmSync4,
+  rmSync as rmSync5,
   unlinkSync as unlinkSync2
 } from "node:fs";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
-import { basename as basename2, join as join6, resolve as resolvePath2 } from "node:path";
+import { basename as basename2, join as join7, resolve as resolvePath2 } from "node:path";
 import { homedir as homedir2 } from "node:os";
 
 // src/notifications/types.ts
@@ -4013,12 +4039,12 @@ function patchIconLocation(lnk, iconLocation) {
 // src/notifications/snoretoast-shortcut.ts
 import { execFile as execFile2 } from "node:child_process";
 import { existsSync as existsSync3, readFileSync as readFileSync5, unlinkSync, writeFileSync as writeFileSync4 } from "node:fs";
-import { join as join5 } from "node:path";
+import { join as join6 } from "node:path";
 var SHORTCUT_ENGINE_SNORETOAST = "snoretoast";
 function getSnoreToastPath() {
   const root = resolvePluginRoot();
   const suffix = process.arch === "x64" ? "64" : "86";
-  const vendored = join5(
+  const vendored = join6(
     root,
     "vendor",
     "snoreToast",
@@ -4067,8 +4093,8 @@ var snoreToastProvider = {
   installSnoreToastShortcut
 };
 function getLnkPath() {
-  const appData = process.env["APPDATA"] || join6(homedir2(), "AppData", "Roaming");
-  return join6(
+  const appData = process.env["APPDATA"] || join7(homedir2(), "AppData", "Roaming");
+  return join7(
     appData,
     "Microsoft",
     "Windows",
@@ -4078,7 +4104,7 @@ function getLnkPath() {
   );
 }
 function getSourceIconIcoPath() {
-  return join6(
+  return join7(
     resolvePluginRoot(),
     "assets",
     "notifications",
@@ -4086,7 +4112,7 @@ function getSourceIconIcoPath() {
   );
 }
 function getSourceIconPngPath() {
-  return join6(
+  return join7(
     resolvePluginRoot(),
     "assets",
     "notifications",
@@ -4094,13 +4120,13 @@ function getSourceIconPngPath() {
   );
 }
 function getIconIcoPath() {
-  return join6(brandingDir(), "ai-assistant.ico");
+  return join7(brandingDir(), "ai-assistant.ico");
 }
 function getIconPngPath() {
-  return join6(brandingDir(), "ai-assistant.png");
+  return join7(brandingDir(), "ai-assistant.png");
 }
 function getBrandingSnoreToastPath() {
-  return join6(brandingDir(), basename2(snoreToastProvider.getSnoreToastPath()));
+  return join7(brandingDir(), basename2(snoreToastProvider.getSnoreToastPath()));
 }
 function materializeBrandingAssets() {
   try {
@@ -4252,7 +4278,7 @@ async function uninstallAction() {
     return 1;
   }
   try {
-    rmSync4(brandingDir(), { recursive: true, force: true });
+    rmSync5(brandingDir(), { recursive: true, force: true });
     process.stdout.write(`Eliminado branding: ${brandingDir()}
 `);
   } catch (err) {
@@ -4346,7 +4372,7 @@ if (isEntryPoint) {
 function defaultFindOnPath(command) {
   for (const dir of (process.env.PATH ?? "").split(delimiter2)) {
     if (dir === "") continue;
-    const candidate = join7(dir, command);
+    const candidate = join8(dir, command);
     if (existsSync5(candidate)) return candidate;
   }
   return void 0;
@@ -4359,10 +4385,10 @@ var defaultNotifierDiagnosticDeps = {
   arch: process.arch
 };
 async function diagnoseNotifier(platform2 = process.platform, deps = defaultNotifierDiagnosticDeps) {
-  const vendor = join7(deps.pluginRoot(), "vendor");
+  const vendor = join8(deps.pluginRoot(), "vendor");
   if (platform2 === "win32") {
     const suffix = deps.arch === "x64" ? "64" : "86";
-    const snoreToast = join7(vendor, "snoreToast", `snoretoast-x${suffix}.exe`);
+    const snoreToast = join8(vendor, "snoreToast", `snoretoast-x${suffix}.exe`);
     if (!deps.fileExists(snoreToast)) {
       return { available: false, detail: `SnoreToast ausente: ${snoreToast}` };
     }
@@ -4379,7 +4405,7 @@ async function diagnoseNotifier(platform2 = process.platform, deps = defaultNoti
     };
   }
   if (platform2 === "darwin") {
-    const app = join7(
+    const app = join8(
       vendor,
       "mac.noindex",
       "terminal-notifier.app",
@@ -4402,11 +4428,11 @@ import {
   readFileSync as readFileSync7,
   readdirSync as readdirSync2,
   renameSync as renameSync4,
-  rmSync as rmSync5,
+  rmSync as rmSync6,
   statSync as statSync3,
   writeFileSync as writeFileSync5
 } from "node:fs";
-import { join as join8 } from "node:path";
+import { join as join9 } from "node:path";
 var MAX_AGE_MS = 60 * 60 * 1e3;
 function listPendingIn(dir) {
   try {
@@ -4428,7 +4454,7 @@ function listTempFiles() {
 function clearQueue() {
   try {
     for (const name of [...listPending(), ...listTempFiles()]) {
-      rmSync5(join8(queueDir(), name), { force: true });
+      rmSync6(join9(queueDir(), name), { force: true });
     }
   } catch {
   }
@@ -4893,7 +4919,7 @@ async function runTeardown(rest) {
     exitCode2 = await uninstallAction();
   }
   try {
-    rmSync6(stateDir(), { recursive: true, force: true });
+    rmSync7(stateDir(), { recursive: true, force: true });
     console.log(`state dir eliminado: ${stateDir()}`);
   } catch (err) {
     console.error(

@@ -13,6 +13,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -245,6 +246,33 @@ test("un lock de secuencia obsoleto se reclama y la publicación continúa", () 
     existsSync(join(queueDir(), ".seq.lock")),
     false,
     "el lock reclamado se libera al publicar",
+  );
+});
+
+test("un lock de secuencia con dueño vivo no se roba aunque cumpla la antigüedad", () => {
+  const lockDir = join(queueDir(), ".seq.lock");
+  mkdirSync(lockDir, { recursive: true });
+  writeFileSync(join(lockDir, "owner"), String(process.pid));
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(lockDir, old, old);
+  // Sin poder reclamarlo, enqueue agota el plazo y publica degradado sin
+  // tocar el lock ajeno.
+  const f1 = enqueuePayload(
+    { session_id: "s1", hook_event_name: "Stop" },
+    "default",
+  );
+  assert.match(basename(f1), /^000000000001-/);
+  assert.equal(existsSync(lockDir), true, "el lock del dueño vivo sobrevive");
+  rmSync(lockDir, { recursive: true, force: true });
+  const f2 = enqueuePayload(
+    { session_id: "s2", hook_event_name: "Stop" },
+    "default",
+  );
+  assert.match(basename(f2), /^000000000002-/);
+  assert.equal(
+    existsSync(lockDir),
+    false,
+    "el lock propio se libera al publicar",
   );
 });
 

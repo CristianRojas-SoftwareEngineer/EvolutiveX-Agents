@@ -17,6 +17,20 @@ import {
 const DAY_MS = 86_400_000;
 const MAX_STORE_BYTES = 3_670_016;
 
+// Entradas visibles de un día: la clave antigua compartida y todas las
+// claves por sesión de ese día, fusionadas como las ve una carga nueva.
+function unionForDay(
+  store: { data: Map<string, unknown> },
+  day: string,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of store.data) {
+    if (key === day || key.startsWith(`${day}/`))
+      Object.assign(out, value as object);
+  }
+  return out;
+}
+
 describe("pinTiming y flush", () => {
   test(
     "lo fijado se vuelca una sola vez, un segundo después",
@@ -39,9 +53,15 @@ describe("pinTiming y flush", () => {
       expect(store.writes.filter((w) => w.startsWith("set"))).toEqual([]);
       await clock.advance(1);
       const today = dayKey(Date.now());
-      expect(store.writes).toEqual([`set ${today}`]);
-      const bucket = store.data.get(today) as Record<string, { h: number }>;
-      expect(Object.keys(bucket).sort()).toEqual(["r:x1", "r:x2"]);
+      // Una sola escritura, y a la clave propia de la sesión: la compartida
+      // antigua ya no se escribe.
+      expect(store.writes.length).toBe(1);
+      expect(store.writes[0]).toContain(`set ${today}/`);
+      expect(store.data.has(today)).toBe(false);
+      expect(Object.keys(unionForDay(store, today)).sort()).toEqual([
+        "r:x1",
+        "r:x2",
+      ]);
     },
   );
 
@@ -59,7 +79,7 @@ describe("pinTiming y flush", () => {
         tool_use_id: "x1",
       } as never);
       await clock.advance(1000);
-      expect(Object.keys(store.data.get(today) as object).sort()).toEqual([
+      expect(Object.keys(unionForDay(store, today)).sort()).toEqual([
         "ajena",
         "r:x1",
       ]);
@@ -67,7 +87,7 @@ describe("pinTiming y flush", () => {
   );
 
   test(
-    "el volcado no pisa lo que otra sesión guardó después de la carga",
+    "otra sesión que escribe en su propia clave no pierde entradas entre volcados",
     ENABLED,
     async ($, on) => {
       const today = dayKey(Date.now());
@@ -79,23 +99,21 @@ describe("pinTiming y flush", () => {
         command: "a",
         tool_use_id: "x1",
       } as never);
-      await clock.advance(1000); // primer volcado: el bucket queda cacheado
-      // Otra sesión (u otro proceso) escribe en el store entre volcados.
-      store.data.set(today, {
-        ...(store.data.get(today) as object),
-        ajena: { h: 2 },
-      });
+      await clock.advance(1000); // primer volcado: la clave propia queda escrita
+      // Otra sesión escribe en SU clave entre volcados de esta.
+      store.data.set(`${today}/otra-sesion`, { ajena: { h: 2 } });
       await $.tool.call({
         tool: "Bash",
         command: "b",
         tool_use_id: "x2",
       } as never);
       await clock.advance(1000);
-      expect(Object.keys(store.data.get(today) as object).sort()).toEqual([
+      expect(Object.keys(unionForDay(store, today)).sort()).toEqual([
         "ajena",
         "r:x1",
         "r:x2",
       ]);
+      expect(store.data.has(today)).toBe(false);
     },
   );
 });

@@ -7,15 +7,7 @@ const __filename = __fileURLToPath(import.meta.url);
 const __dirname = __pathDirname(__filename);
 
 // src/voice/narrate-worker.ts
-import {
-  readFileSync as readFileSync4,
-  readdirSync as readdirSync2,
-  renameSync as renameSync4,
-  rmSync as rmSync4,
-  statSync as statSync4,
-  writeFileSync as writeFileSync3
-} from "node:fs";
-import { join as join7 } from "node:path";
+import { readFileSync as readFileSync5, rmSync as rmSync5, statSync as statSync5, writeFileSync as writeFileSync3 } from "node:fs";
 
 // src/lib/rotating-log.ts
 import { appendFileSync, renameSync, rmSync, statSync } from "node:fs";
@@ -168,132 +160,62 @@ function voiceProblemPath() {
   return join(stateDir(), "voice-problem.json");
 }
 
-// src/voice/queue.ts
+// src/lib/rename-claim.ts
 import {
-  mkdirSync as mkdirSync2,
-  readFileSync as readFileSync2,
   readdirSync,
+  readFileSync as readFileSync2,
   renameSync as renameSync2,
   rmSync as rmSync2,
-  statSync as statSync2,
-  writeFileSync
+  statSync as statSync2
 } from "node:fs";
 import { join as join2 } from "node:path";
-var MAX_PENDING = 64;
-var MAX_AGE_MS = 60 * 60 * 1e3;
-function listPendingIn(dir) {
+var STALE_CLAIM_MS = 6e4;
+function removePath(path, recursive) {
+  rmSync2(path, recursive ? { recursive: true, force: true } : { force: true });
+}
+function claimStaleLock(lockPath, claimPath, readClaimedOwner, isAliveOwner, recursive) {
   try {
-    return readdirSync(dir).filter((f) => f.endsWith(".json") && !f.startsWith(".tmp-")).sort();
+    renameSync2(lockPath, claimPath);
   } catch {
-    return [];
+    return false;
   }
-}
-function listPending() {
-  return listPendingIn(queueDir());
-}
-function claimNext() {
-  for (const name of listPending()) {
-    const file = join2(queueDir(), name);
-    let raw;
+  const claimed = readClaimedOwner();
+  if (claimed !== void 0 && isAliveOwner(claimed)) {
     try {
-      raw = readFileSync2(file, "utf8");
-    } catch {
-      raw = void 0;
-    }
-    try {
-      rmSync2(file, { force: true });
+      renameSync2(claimPath, lockPath);
     } catch {
     }
-    const item = raw === void 0 ? void 0 : parseQueueItem(raw);
-    if (item) return { file, ...item };
+    return false;
   }
-  return void 0;
+  removePath(claimPath, recursive);
+  return true;
 }
-function parseQueueItem(raw) {
-  let parsed;
+function sweepStaleClaims(dir, prefix, maxAgeMs, recursive) {
   try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return void 0;
-  }
-  if (!isRecord(parsed)) return void 0;
-  const { payload, voice, messageMode, voiceEnabled, notificationsEnabled } = parsed;
-  if (!isRecord(payload) || typeof voice !== "string" || voice === "")
-    return void 0;
-  if (messageMode !== void 0 && messageMode !== "llm" && messageMode !== "local" || voiceEnabled !== void 0 && typeof voiceEnabled !== "boolean" || notificationsEnabled !== void 0 && typeof notificationsEnabled !== "boolean")
-    return void 0;
-  return {
-    payload,
-    voice,
-    messageMode: messageMode === "llm" ? "llm" : "local",
-    voiceEnabled: voiceEnabled !== false,
-    notificationsEnabled: notificationsEnabled !== false
-  };
-}
-function isRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-var TMP_MAX_AGE_MS = 6e4;
-function listTempFiles() {
-  try {
-    return readdirSync(queueDir()).filter((f) => f.startsWith(".tmp-"));
-  } catch {
-    return [];
-  }
-}
-function sweepTempFiles() {
-  for (const name of listTempFiles()) {
-    try {
-      const file = join2(queueDir(), name);
-      if (Date.now() - statSync2(file).mtimeMs >= TMP_MAX_AGE_MS)
-        rmSync2(file, { force: true });
-    } catch {
-    }
-  }
-}
-function pruneQueue(options) {
-  const max = options.max ?? MAX_PENDING;
-  const maxAgeMs = options.maxAgeMs ?? MAX_AGE_MS;
-  sweepTempFiles();
-  const pending = listPending();
-  const now = Date.now();
-  for (const name of pending) {
-    const file = join2(queueDir(), name);
-    try {
-      const mt = statSync2(file).mtimeMs;
-      if (now - mt >= maxAgeMs) {
-        rmSync2(file, { force: true });
-      }
-    } catch {
-    }
-  }
-  const remaining = listPending();
-  const excess = remaining.length - max;
-  if (excess > 0) {
-    for (let i = 0; i < excess; i++) {
+    for (const name of readdirSync(dir)) {
+      if (!name.startsWith(prefix)) continue;
+      const path = join2(dir, name);
       try {
-        rmSync2(join2(queueDir(), remaining[i]), { force: true });
+        if (Date.now() - statSync2(path).mtimeMs > maxAgeMs)
+          removePath(path, recursive);
       } catch {
       }
-    }
-  }
-}
-function clearQueue() {
-  try {
-    for (const name of [...listPending(), ...listTempFiles()]) {
-      rmSync2(join2(queueDir(), name), { force: true });
     }
   } catch {
   }
 }
 
-// src/voice/resolve-cli.ts
+// src/voice/queue.ts
 import {
-  spawn as spawn2,
-  spawnSync as spawnSync2
-} from "node:child_process";
-import { existsSync, statSync as statSync3 } from "node:fs";
-import { delimiter, join as join3 } from "node:path";
+  mkdirSync as mkdirSync2,
+  readFileSync as readFileSync3,
+  readdirSync as readdirSync2,
+  renameSync as renameSync3,
+  rmSync as rmSync3,
+  statSync as statSync3,
+  writeFileSync
+} from "node:fs";
+import { join as join3 } from "node:path";
 
 // src/lib/process.ts
 import { spawn, spawnSync } from "node:child_process";
@@ -342,7 +264,122 @@ function killProcessTree(pid, opts = {}) {
   }
 }
 
+// src/voice/queue.ts
+var MAX_PENDING = 64;
+var MAX_AGE_MS = 60 * 60 * 1e3;
+function listPendingIn(dir) {
+  try {
+    return readdirSync2(dir).filter((f) => f.endsWith(".json") && !f.startsWith(".tmp-")).sort();
+  } catch {
+    return [];
+  }
+}
+function listPending() {
+  return listPendingIn(queueDir());
+}
+function claimNext() {
+  for (const name of listPending()) {
+    const file = join3(queueDir(), name);
+    let raw;
+    try {
+      raw = readFileSync3(file, "utf8");
+    } catch {
+      raw = void 0;
+    }
+    try {
+      rmSync3(file, { force: true });
+    } catch {
+    }
+    const item = raw === void 0 ? void 0 : parseQueueItem(raw);
+    if (item) return { file, ...item };
+  }
+  return void 0;
+}
+function parseQueueItem(raw) {
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return void 0;
+  }
+  if (!isRecord(parsed)) return void 0;
+  const { payload, voice, messageMode, voiceEnabled, notificationsEnabled } = parsed;
+  if (!isRecord(payload) || typeof voice !== "string" || voice === "")
+    return void 0;
+  if (messageMode !== void 0 && messageMode !== "llm" && messageMode !== "local" || voiceEnabled !== void 0 && typeof voiceEnabled !== "boolean" || notificationsEnabled !== void 0 && typeof notificationsEnabled !== "boolean")
+    return void 0;
+  return {
+    payload,
+    voice,
+    messageMode: messageMode === "llm" ? "llm" : "local",
+    voiceEnabled: voiceEnabled !== false,
+    notificationsEnabled: notificationsEnabled !== false
+  };
+}
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+var TMP_MAX_AGE_MS = 6e4;
+function listTempFiles() {
+  try {
+    return readdirSync2(queueDir()).filter((f) => f.startsWith(".tmp-"));
+  } catch {
+    return [];
+  }
+}
+function sweepTempFiles() {
+  for (const name of listTempFiles()) {
+    try {
+      const file = join3(queueDir(), name);
+      if (Date.now() - statSync3(file).mtimeMs >= TMP_MAX_AGE_MS)
+        rmSync3(file, { force: true });
+    } catch {
+    }
+  }
+}
+function pruneQueue(options) {
+  const max = options.max ?? MAX_PENDING;
+  const maxAgeMs = options.maxAgeMs ?? MAX_AGE_MS;
+  sweepTempFiles();
+  const pending = listPending();
+  const now = Date.now();
+  for (const name of pending) {
+    const file = join3(queueDir(), name);
+    try {
+      const mt = statSync3(file).mtimeMs;
+      if (now - mt >= maxAgeMs) {
+        rmSync3(file, { force: true });
+      }
+    } catch {
+    }
+  }
+  const remaining = listPending();
+  const excess = remaining.length - max;
+  if (excess > 0) {
+    for (let i = 0; i < excess; i++) {
+      try {
+        rmSync3(join3(queueDir(), remaining[i]), { force: true });
+      } catch {
+      }
+    }
+  }
+}
+function clearQueue() {
+  try {
+    for (const name of [...listPending(), ...listTempFiles()]) {
+      rmSync3(join3(queueDir(), name), { force: true });
+    }
+  } catch {
+  }
+}
+
 // src/voice/resolve-cli.ts
+import {
+  spawn as spawn2,
+  spawnSync as spawnSync2
+} from "node:child_process";
+import { existsSync, statSync as statSync4 } from "node:fs";
+import { delimiter, join as join4 } from "node:path";
 var BASE = "ai-voice-interconnector";
 function candidateNames() {
   if (process.platform !== "win32") return [BASE];
@@ -355,9 +392,9 @@ function resolveCli() {
   const names = candidateNames();
   for (const dir of dirs) {
     for (const name of names) {
-      const full = join3(dir, name);
+      const full = join4(dir, name);
       try {
-        if (existsSync(full) && statSync3(full).isFile()) return full;
+        if (existsSync(full) && statSync4(full).isFile()) return full;
       } catch {
       }
     }
@@ -639,7 +676,7 @@ var SELECTABLE_VOICES = [
 ];
 
 // src/notifications/dispatcher.ts
-import { dirname, join as join4 } from "node:path";
+import { dirname, join as join5 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // src/notifications/delivery.ts
@@ -667,7 +704,7 @@ function toOneLine(text) {
 
 // src/notifications/dispatcher.ts
 function deliverEntryPath() {
-  return join4(
+  return join5(
     dirname(fileURLToPath(import.meta.url)),
     "notification-deliver.js"
   );
@@ -787,20 +824,20 @@ function getProfileForEvent(eventKey) {
 
 // src/notifications/notification-payload.ts
 import { existsSync as existsSync3 } from "node:fs";
-import { join as join6 } from "node:path";
+import { join as join7 } from "node:path";
 
 // src/notifications/event-image-paths.ts
 import { existsSync as existsSync2 } from "node:fs";
-import { dirname as dirname2, join as join5, resolve as resolvePath } from "node:path";
+import { dirname as dirname2, join as join6, resolve as resolvePath } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 function resolvePluginRoot(metaUrl = import.meta.url) {
   let dir = dirname2(fileURLToPath2(metaUrl));
   for (let i = 0; i < 4; i++) {
-    if (existsSync2(join5(dir, "assets", "notifications"))) {
+    if (existsSync2(join6(dir, "assets", "notifications"))) {
       return dir;
     }
-    const packagedRoot = join5(dir, "plugins", "evolutivex-agents");
-    if (existsSync2(join5(packagedRoot, "assets", "notifications"))) {
+    const packagedRoot = join6(dir, "plugins", "evolutivex-agents");
+    if (existsSync2(join6(packagedRoot, "assets", "notifications"))) {
       return packagedRoot;
     }
     const parent = resolvePath(dir, "..");
@@ -811,14 +848,14 @@ function resolvePluginRoot(metaUrl = import.meta.url) {
 }
 var eventIconsDirProvider = {
   get() {
-    return join5(resolvePluginRoot(), "assets", "notifications", "events");
+    return join6(resolvePluginRoot(), "assets", "notifications", "events");
   }
 };
 function getEventIconsDir() {
   return eventIconsDirProvider.get();
 }
 function resolveEventImagePath(filename) {
-  const iconPath = join5(getEventIconsDir(), filename);
+  const iconPath = join6(getEventIconsDir(), filename);
   return existsSync2(iconPath) ? iconPath : void 0;
 }
 
@@ -1002,7 +1039,7 @@ function resolveNotificationSound(profile, platform2) {
 var DEFAULT_APP_ID = NOTIFICATION_APP_ID;
 var globalFallbackIconProvider = {
   get() {
-    return join6(
+    return join7(
       resolvePluginRoot(),
       "assets",
       "notifications",
@@ -1106,7 +1143,7 @@ function buildNotificationPayload(options, stdinPayload, platform2 = process.pla
 }
 
 // src/voice/voice-problem.ts
-import { readFileSync as readFileSync3, renameSync as renameSync3, rmSync as rmSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { readFileSync as readFileSync4, renameSync as renameSync4, rmSync as rmSync4, writeFileSync as writeFileSync2 } from "node:fs";
 var NOTIFIABLE_REASONS = [
   "voice_not_found",
   "speech_not_found",
@@ -1114,7 +1151,7 @@ var NOTIFIABLE_REASONS = [
 ];
 function readProblem() {
   try {
-    const data = JSON.parse(readFileSync3(voiceProblemPath(), "utf8"));
+    const data = JSON.parse(readFileSync4(voiceProblemPath(), "utf8"));
     if (typeof data !== "object" || data === null) return void 0;
     const { voice, reason } = data;
     if (typeof voice !== "string" || typeof reason !== "string")
@@ -1133,12 +1170,12 @@ function writeProblem(problem) {
     encoding: "utf8",
     mode: 384
   });
-  renameSync3(tmpPath, path);
+  renameSync4(tmpPath, path);
 }
 function trackVoiceProblem(voice, outcome) {
   try {
     if (outcome.ok) {
-      rmSync3(voiceProblemPath(), { force: true });
+      rmSync4(voiceProblemPath(), { force: true });
       return false;
     }
     const { reason } = outcome;
@@ -1218,7 +1255,7 @@ function sleepSync(ms) {
 var STALE_EMPTY_PID_MS = 1e4;
 function isStaleEmptyPidFile(pidPath) {
   try {
-    return readFileSync4(pidPath, "utf8").trim() === "" && Date.now() - statSync4(pidPath).mtimeMs > STALE_EMPTY_PID_MS;
+    return readFileSync5(pidPath, "utf8").trim() === "" && Date.now() - statSync5(pidPath).mtimeMs > STALE_EMPTY_PID_MS;
   } catch {
     return false;
   }
@@ -1242,31 +1279,30 @@ function acquireLock() {
   if (Number.isInteger(owner) && isAlive(owner)) return false;
   if (!Number.isInteger(owner) && !isStaleEmptyPidFile(pidPath)) return false;
   const claimPath = `${pidPath}.reclamar-${process.pid}`;
-  try {
-    renameSync4(pidPath, claimPath);
-  } catch {
-    return false;
-  }
-  let claimed;
-  try {
-    claimed = Number.parseInt(readFileSync4(claimPath, "utf8").trim(), 10);
-  } catch {
-    claimed = NaN;
-  }
-  if (Number.isInteger(claimed) && isAlive(claimed)) {
-    try {
-      renameSync4(claimPath, pidPath);
-    } catch {
-    }
-    return false;
-  }
-  rmSync4(claimPath, { force: true });
+  const claimed = claimStaleLock(
+    pidPath,
+    claimPath,
+    () => {
+      try {
+        const parsed = Number.parseInt(
+          readFileSync5(claimPath, "utf8").trim(),
+          10
+        );
+        return Number.isInteger(parsed) ? parsed : void 0;
+      } catch {
+        return void 0;
+      }
+    },
+    isAlive,
+    false
+  );
+  if (!claimed) return false;
   return createPidFile(pidPath);
 }
 function releaseLock() {
   try {
     if (readWorkerPid() === process.pid)
-      rmSync4(workerPidPath(), { force: true });
+      rmSync5(workerPidPath(), { force: true });
   } catch {
   }
 }
@@ -1359,20 +1395,8 @@ async function drainQueue() {
     if (!await narrate(item)) return;
   }
 }
-var STALE_CLAIM_MS = 6e4;
 function sweepStaleLockClaims() {
-  try {
-    for (const name of readdirSync2(stateDir())) {
-      if (!name.startsWith("worker.pid.reclamar-")) continue;
-      const file = join7(stateDir(), name);
-      try {
-        if (Date.now() - statSync4(file).mtimeMs > STALE_CLAIM_MS)
-          rmSync4(file, { force: true });
-      } catch {
-      }
-    }
-  } catch {
-  }
+  sweepStaleClaims(stateDir(), "worker.pid.reclamar-", STALE_CLAIM_MS, false);
 }
 async function main() {
   ensureStateDir();

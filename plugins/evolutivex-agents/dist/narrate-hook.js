@@ -8,7 +8,7 @@ const __dirname = __pathDirname(__filename);
 
 // src/voice/narrate-hook.ts
 import { fileURLToPath } from "node:url";
-import { dirname, join as join3 } from "node:path";
+import { dirname, join as join4 } from "node:path";
 
 // src/lib/voice-name.ts
 var DEFAULT_VOICE = "default";
@@ -94,14 +94,97 @@ function activeVoicePath() {
 // src/voice/queue.ts
 import {
   mkdirSync as mkdirSync2,
-  readFileSync as readFileSync2,
-  readdirSync,
-  renameSync,
-  rmSync,
-  statSync,
+  readFileSync as readFileSync3,
+  readdirSync as readdirSync2,
+  renameSync as renameSync2,
+  rmSync as rmSync2,
+  statSync as statSync2,
   writeFileSync
 } from "node:fs";
+import { join as join3 } from "node:path";
+
+// src/lib/process.ts
+import { spawn, spawnSync } from "node:child_process";
+function spawnDetached(cmd, args, input) {
+  const child = spawn(cmd, args, {
+    detached: true,
+    stdio: input === void 0 ? "ignore" : ["pipe", "ignore", "ignore"],
+    windowsHide: true
+  });
+  child.unref();
+  if (input !== void 0) {
+    child.stdin?.on("error", () => {
+    });
+    child.stdin?.end(input);
+  }
+  return child.pid;
+}
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === "EPERM";
+  }
+}
+
+// src/lib/rename-claim.ts
+import {
+  readdirSync,
+  readFileSync as readFileSync2,
+  renameSync,
+  rmSync,
+  statSync
+} from "node:fs";
 import { join as join2 } from "node:path";
+var STALE_CLAIM_MS = 6e4;
+function removePath(path, recursive) {
+  rmSync(path, recursive ? { recursive: true, force: true } : { force: true });
+}
+function readOwnerPid(dir) {
+  try {
+    const pid = Number(readFileSync2(join2(dir, "owner"), "utf8").trim());
+    return Number.isInteger(pid) && pid > 0 ? pid : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function claimStaleLock(lockPath, claimPath, readClaimedOwner, isAliveOwner, recursive) {
+  try {
+    renameSync(lockPath, claimPath);
+  } catch {
+    return false;
+  }
+  const claimed = readClaimedOwner();
+  if (claimed !== void 0 && isAliveOwner(claimed)) {
+    try {
+      renameSync(claimPath, lockPath);
+    } catch {
+    }
+    return false;
+  }
+  removePath(claimPath, recursive);
+  return true;
+}
+function releaseOwnedLockDir(lockDir) {
+  if (readOwnerPid(lockDir) === process.pid) removePath(lockDir, true);
+}
+function sweepStaleClaims(dir, prefix, maxAgeMs, recursive) {
+  try {
+    for (const name of readdirSync(dir)) {
+      if (!name.startsWith(prefix)) continue;
+      const path = join2(dir, name);
+      try {
+        if (Date.now() - statSync(path).mtimeMs > maxAgeMs)
+          removePath(path, recursive);
+      } catch {
+      }
+    }
+  } catch {
+  }
+}
+
+// src/voice/queue.ts
 var DEFAULT_SNAPSHOT = {
   messageMode: "local",
   voiceEnabled: true,
@@ -138,26 +221,45 @@ function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 function seqLockPath(dir) {
-  return join2(dir, SEQ_LOCK_DIR);
+  return join3(dir, SEQ_LOCK_DIR);
+}
+function tryCreateSeqLock(dir) {
+  const lockDir = seqLockPath(dir);
+  try {
+    mkdirSync2(lockDir, { mode: 448 });
+  } catch (err) {
+    if (err.code === "EEXIST") return false;
+    throw err;
+  }
+  try {
+    writeFileSync(join3(lockDir, "owner"), String(process.pid), {
+      encoding: "utf8",
+      mode: 384
+    });
+  } catch (err) {
+    rmSync2(lockDir, { recursive: true, force: true });
+    throw err;
+  }
+  return true;
 }
 function acquireSeqLock(dir) {
   const lockDir = seqLockPath(dir);
+  sweepStaleClaims(dir, ".seq.lock.reclamar-", STALE_CLAIM_MS, true);
   const deadline = Date.now() + SEQ_LOCK_TIMEOUT_MS;
   for (; ; ) {
+    if (tryCreateSeqLock(dir)) return true;
     try {
-      mkdirSync2(lockDir, { mode: 448 });
-      return true;
-    } catch (err) {
-      if (err.code !== "EEXIST") throw err;
-    }
-    try {
-      if (Date.now() - statSync(lockDir).mtimeMs > SEQ_LOCK_STALE_MS) {
+      const owner = readOwnerPid(lockDir);
+      const reclaimable = owner === void 0 ? Date.now() - statSync2(lockDir).mtimeMs > SEQ_LOCK_STALE_MS : !isAlive(owner);
+      if (reclaimable) {
         const claim = `${lockDir}.reclamar-${process.pid}`;
-        try {
-          renameSync(lockDir, claim);
-          rmSync(claim, { recursive: true, force: true });
-        } catch {
-        }
+        claimStaleLock(
+          lockDir,
+          claim,
+          () => readOwnerPid(claim),
+          isAlive,
+          true
+        );
         continue;
       }
     } catch {
@@ -167,13 +269,13 @@ function acquireSeqLock(dir) {
   }
 }
 function releaseSeqLock(dir) {
-  rmSync(seqLockPath(dir), { recursive: true, force: true });
+  releaseOwnedLockDir(seqLockPath(dir));
 }
 function readSeqState(dir) {
   let current = 0;
   try {
     const parsed = Number.parseInt(
-      readFileSync2(join2(dir, SEQ_FILE), "utf8").trim(),
+      readFileSync3(join3(dir, SEQ_FILE), "utf8").trim(),
       10
     );
     if (Number.isInteger(parsed) && parsed > current) current = parsed;
@@ -186,10 +288,10 @@ function readSeqState(dir) {
   return current;
 }
 function persistSeq(dir, seq) {
-  const tmp = join2(dir, `.tmp-seq-${process.pid}`);
+  const tmp = join3(dir, `.tmp-seq-${process.pid}`);
   writeFileSync(tmp, `${seq}
 `, { encoding: "utf8", mode: 384 });
-  renameSync(tmp, join2(dir, SEQ_FILE));
+  renameSync2(tmp, join3(dir, SEQ_FILE));
 }
 function queueFileName(seq) {
   const ts = String(Date.now()).padStart(13, "0");
@@ -214,12 +316,12 @@ function enqueuePayload(payload, voice, snapshot = DEFAULT_SNAPSHOT) {
     const seq = readSeqState(dir) + 1;
     if (locked) persistSeq(dir, seq);
     const name = queueFileName(seq);
-    const finalPath = join2(dir, name);
-    writeFileSync(join2(dir, `.tmp-${name}`), JSON.stringify(item), {
+    const finalPath = join3(dir, name);
+    writeFileSync(join3(dir, `.tmp-${name}`), JSON.stringify(item), {
       encoding: "utf8",
       mode: 384
     });
-    renameSync(join2(dir, `.tmp-${name}`), finalPath);
+    renameSync2(join3(dir, `.tmp-${name}`), finalPath);
     return finalPath;
   } finally {
     if (locked) releaseSeqLock(dir);
@@ -227,7 +329,7 @@ function enqueuePayload(payload, voice, snapshot = DEFAULT_SNAPSHOT) {
 }
 function listPendingIn(dir) {
   try {
-    return readdirSync(dir).filter((f) => f.endsWith(".json") && !f.startsWith(".tmp-")).sort();
+    return readdirSync2(dir).filter((f) => f.endsWith(".json") && !f.startsWith(".tmp-")).sort();
   } catch {
     return [];
   }
@@ -237,7 +339,7 @@ function listPending() {
 }
 function listTempFiles() {
   try {
-    return readdirSync(queueDir()).filter((f) => f.startsWith(".tmp-"));
+    return readdirSync2(queueDir()).filter((f) => f.startsWith(".tmp-"));
   } catch {
     return [];
   }
@@ -245,39 +347,14 @@ function listTempFiles() {
 function clearQueue() {
   try {
     for (const name of [...listPending(), ...listTempFiles()]) {
-      rmSync(join2(queueDir(), name), { force: true });
+      rmSync2(join3(queueDir(), name), { force: true });
     }
   } catch {
   }
 }
 
-// src/lib/process.ts
-import { spawn, spawnSync } from "node:child_process";
-function spawnDetached(cmd, args, input) {
-  const child = spawn(cmd, args, {
-    detached: true,
-    stdio: input === void 0 ? "ignore" : ["pipe", "ignore", "ignore"],
-    windowsHide: true
-  });
-  child.unref();
-  if (input !== void 0) {
-    child.stdin?.on("error", () => {
-    });
-    child.stdin?.end(input);
-  }
-  return child.pid;
-}
-function isAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return err.code === "EPERM";
-  }
-}
-
 // src/voice/active-voice.ts
-import { readFileSync as readFileSync3, renameSync as renameSync2, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { readFileSync as readFileSync4, renameSync as renameSync3, rmSync as rmSync3, writeFileSync as writeFileSync2 } from "node:fs";
 function writeActiveVoice(voice) {
   const path = activeVoicePath();
   const tmpPath = `${path}.${process.pid}.tmp`;
@@ -288,14 +365,14 @@ function writeActiveVoice(voice) {
     ensureStateDir();
     writeFileSync2(tmpPath, `${voice}
 `, { encoding: "utf8", mode: 384 });
-    renameSync2(tmpPath, path);
+    renameSync3(tmpPath, path);
   } catch {
-    rmSync2(tmpPath, { force: true });
+    rmSync3(tmpPath, { force: true });
   }
 }
 function readOrUndefined(path) {
   try {
-    return readFileSync3(path, "utf8").trim() || void 0;
+    return readFileSync4(path, "utf8").trim() || void 0;
   } catch {
     return void 0;
   }
@@ -346,7 +423,7 @@ async function main() {
   const owner = readWorkerPid();
   if (!Number.isInteger(owner) || !isAlive(owner)) {
     const here = dirname(fileURLToPath(import.meta.url));
-    const worker = join3(here, "narrate-worker.js");
+    const worker = join4(here, "narrate-worker.js");
     spawnDetached(process.execPath, [worker]);
   }
 }

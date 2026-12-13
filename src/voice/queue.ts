@@ -30,6 +30,15 @@ import {
 import { join } from "node:path";
 import { ensureStateDir, queueDir } from "../lib/state-dir.js";
 import type { HookPayload } from "../lib/hook-payload.js";
+import type { Config } from "../lib/config.js";
+import { isAlive } from "../lib/process.js";
+import {
+  claimStaleLock,
+  readOwnerPid,
+  releaseOwnedLockDir,
+  STALE_CLAIM_MS,
+  sweepStaleClaims,
+} from "../lib/rename-claim.js";
 
 /**
  * Ítem de la cola: el payload del hook y la configuración efectiva vigente al
@@ -46,9 +55,14 @@ export interface QueueItem {
   notificationsEnabled: boolean;
 }
 
-/** Instantánea de configuración que anota el hook al encolar. */
+/**
+ * Instantánea de configuración que anota el hook al encolar: exactamente los
+ * campos de la configuración efectiva que viajan con el ítem (la API key no
+ * viaja). Derivado de `Config` para que un cambio de nombre en ella rompa en
+ * compilación aquí en vez de divergir en silencio.
+ */
 export type QueueConfigSnapshot = Pick<
-  QueueItem,
+  Config,
   "messageMode" | "voiceEnabled" | "notificationsEnabled"
 >;
 
@@ -88,7 +102,8 @@ const MAX_PENDING = 64;
 const MAX_AGE_MS = 60 * 60 * 1000; // 1 h
 
 // Secuencia global de publicación: contador persistido en `.seq`, asignado y
-// publicado bajo el lock-directorio `.seq.lock`. Mantener la asignación y el
+// publicado bajo el lock-directorio `.seq.lock` (con `owner` y liberación
+// validada por dueño, como los demás locks). Mantener la asignación y el
 // rename dentro de la misma exclusión es lo que hace el orden FIFO estricto
 // entre procesos: sin lock compartido, contadores por proceso empatan en el
 // mismo milisegundo y desempata el PID, no la llegada.
@@ -96,8 +111,9 @@ const SEQ_FILE = ".seq";
 const SEQ_LOCK_DIR = ".seq.lock";
 const SEQ_LOCK_TIMEOUT_MS = 2000;
 const SEQ_LOCK_POLL_MS = 5;
-// Un lock sin dueño vivo es un hook muerto a mitad de enqueue: se reclama por
-// renombre (atómico) en lugar de esperar para siempre.
+// Un lock sin dueño legible (versión anterior o creación a medio escribir)
+// solo se reclama por renombre si envejeció sin escribirse; un lock con dueño
+// vivo nunca se reclama, aunque lleve más de ese plazo detenido.
 const SEQ_LOCK_STALE_MS = 5000;
 
 function sleepSync(ms: number): void {
@@ -108,30 +124,57 @@ function seqLockPath(dir: string): string {
   return join(dir, SEQ_LOCK_DIR);
 }
 
+/**
+ * Crea el directorio del lock con nuestro `owner`; false si ya existe. Si el
+ * `owner` no se puede escribir se retira el directorio antes de propagar el
+ * error: un lock sin dueño legible bloquearía la recuperación limpia.
+ */
+function tryCreateSeqLock(dir: string): boolean {
+  const lockDir = seqLockPath(dir);
+  try {
+    mkdirSync(lockDir, { mode: 0o700 });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw err;
+  }
+  try {
+    writeFileSync(join(lockDir, "owner"), String(process.pid), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+  } catch (err) {
+    rmSync(lockDir, { recursive: true, force: true });
+    throw err;
+  }
+  return true;
+}
+
 /** Toma el lock de secuencia; false solo si vence el plazo (degradado). */
 function acquireSeqLock(dir: string): boolean {
   const lockDir = seqLockPath(dir);
+  sweepStaleClaims(dir, ".seq.lock.reclamar-", STALE_CLAIM_MS, true);
   const deadline = Date.now() + SEQ_LOCK_TIMEOUT_MS;
   for (;;) {
+    if (tryCreateSeqLock(dir)) return true;
     try {
-      mkdirSync(lockDir, { mode: 0o700 });
-      return true;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-    }
-    try {
-      if (Date.now() - statSync(lockDir).mtimeMs > SEQ_LOCK_STALE_MS) {
+      const owner = readOwnerPid(lockDir);
+      const reclaimable =
+        owner === undefined
+          ? Date.now() - statSync(lockDir).mtimeMs > SEQ_LOCK_STALE_MS
+          : !isAlive(owner);
+      if (reclaimable) {
         const claim = `${lockDir}.reclamar-${process.pid}`;
-        try {
-          renameSync(lockDir, claim);
-          rmSync(claim, { recursive: true, force: true });
-        } catch {
-          // Otro proceso ganó el renombre: se reintenta el mkdir normal.
-        }
+        claimStaleLock(
+          lockDir,
+          claim,
+          () => readOwnerPid(claim),
+          isAlive,
+          true,
+        );
         continue;
       }
     } catch {
-      // El lock desapareció entre el intento y el stat: reintentar.
+      // El lock desapareció entre el intento y la lectura: reintentar.
     }
     if (Date.now() >= deadline) return false;
     sleepSync(SEQ_LOCK_POLL_MS);
@@ -139,7 +182,7 @@ function acquireSeqLock(dir: string): boolean {
 }
 
 function releaseSeqLock(dir: string): void {
-  rmSync(seqLockPath(dir), { recursive: true, force: true });
+  releaseOwnedLockDir(seqLockPath(dir));
 }
 
 /**

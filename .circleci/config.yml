@@ -333,14 +333,43 @@ jobs:
             npm test
             echo "[STEP] Ejecutar la suite node --test sobre tests/ - FIN"
 
+  # Identidad publicada del release: en cada tag vX.Y.Z contrasta la
+  # anotación smoke:<sha> del tag anotado contra su árbol —entre el commit
+  # del smoke y el del tag solo pueden diferir el bump y el changelog—.
+  # Es la misma comprobación que el runbook hace antes del push; en CI queda
+  # registrada contra el tag ya publicado y no depende de la máquina del corte.
+  verify-release-tag:
+    docker:
+      - image: cimg/node:24.13.1@sha256:5d77ee6db8cb46bc53f309d94d84cc7afa8c522e34729abf79026085971c26b9
+    steps:
+      - checkout
+      - run:
+          name: Verificar la identidad smoke↔tag del release
+          command: |
+            echo "[STEP] Verificar la identidad smoke-tag del release - INICIO"
+            SMOKE=$(git tag -l "$CIRCLE_TAG" --format='%(contents)' | grep -oE 'smoke:[0-9a-f]{40}' | cut -d: -f2)
+            if [ -z "$SMOKE" ]; then echo "La anotación del tag $CIRCLE_TAG no lleva smoke:<sha>."; exit 1; fi
+            git cat-file -e "$SMOKE^{commit}" || { echo "El commit del smoke $SMOKE no existe en el repo."; exit 1; }
+            EXTRA=$(git diff --name-only "$SMOKE" "$CIRCLE_TAG^{commit}" | grep -vxF -e package.json -e package-lock.json -e CHANGELOG.md -e plugins/evolutivex-agents/.claude-plugin/plugin.json || true)
+            if [ -n "$EXTRA" ]; then echo "El tag difiere del commit del smoke en archivos no permitidos: $EXTRA"; exit 1; fi
+            echo "Smoke ($SMOKE) y tag $CIRCLE_TAG ligados: solo bump y changelog difieren."
+            echo "[STEP] Verificar la identidad smoke-tag del release - FIN"
+
 workflows:
   verify:
-    # Sin filtros de branches: corre en cada push a cualquier rama (incluido
-    # main y las ramas de PR). Sin filtro de tags: los tags no disparan nada
-    # (default de CircleCI), coherente con que el release del plugin no
-    # publica artefactos.
+    # Sin filtros de branches en los cuatro jobs de verificación continua:
+    # corren en cada push a cualquier rama (incluido main y ramas de PR).
+    # verify-release-tag corre solo ante tags vX.Y.Z (sin rama): el release
+    # del plugin no publica artefactos, pero la identidad smoke↔tag sí se
+    # verifica contra el tag publicado en cada corte.
     jobs:
       - validate-manifest
       - test-linux
       - test-windows
       - test-macos
+      - verify-release-tag:
+          filters:
+            branches:
+              ignore: /.*/
+            tags:
+              only: /^v[0-9]+\.[0-9]+\.[0-9]+$/

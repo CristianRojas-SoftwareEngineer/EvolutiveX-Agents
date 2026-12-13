@@ -127,40 +127,80 @@ var RETENTION_DAYS = 30;
 var MAX_STORE_BYTES = 3670016;
 var DAY_PREFIX = "days/";
 var blocks = /* @__PURE__ */ new Map();
-var dayBuckets = /* @__PURE__ */ new Map();
 var storeLoaded;
 var pendingKeys = /* @__PURE__ */ new Set();
 var flushTimer;
+var sessionSegment;
+var ownBuckets = /* @__PURE__ */ new Map();
+var flushChain = Promise.resolve();
 var bucketBytes = (key, data) => key.length + JSON.stringify(data).length + 4;
+var dayOfKey = (key) => key.slice(DAY_PREFIX.length).split("/")[0];
 async function enforceStoreBudget($, keepDay) {
+  const keys = (await $.store.keys()).filter((k) => k.startsWith(DAY_PREFIX));
+  const entries = [];
   let total = 0;
-  for (const b of dayBuckets.values()) total += b.bytes;
-  while (total > MAX_STORE_BYTES) {
-    const oldestKey = [...dayBuckets.keys()].sort().find((k) => k !== keepDay);
-    if (!oldestKey) break;
-    total -= dayBuckets.get(oldestKey).bytes;
-    dayBuckets.delete(oldestKey);
-    await $.store.delete(oldestKey);
+  for (const key of keys) {
+    const data = await $.store.get(key) ?? {};
+    const bytes = bucketBytes(key, data);
+    entries.push({ key, day: dayOfKey(key), bytes });
+    total += bytes;
+  }
+  entries.sort((a, b) => a.key < b.key ? -1 : 1);
+  for (const entry of entries) {
+    if (total <= MAX_STORE_BYTES) break;
+    if (entry.day === keepDay) continue;
+    await $.store.delete(entry.key);
+    total -= entry.bytes;
   }
 }
 function dayOf(ms) {
   const f = new Date(ms);
   return `${f.getFullYear()}-${pad2(f.getMonth() + 1)}-${pad2(f.getDate())}`;
 }
+async function resolveSessionSegment($) {
+  sessionSegment ??= await (async () => {
+    try {
+      const id = await $.session.id();
+      const clean = id.replace(/[^A-Za-z0-9_-]/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+      return clean || "session";
+    } catch {
+      return "session";
+    }
+  })();
+  return sessionSegment;
+}
 function loadStore($) {
   storeLoaded ??= (async () => {
+    await resolveSessionSegment($);
     const cutoff = dayOf(Date.now() - RETENTION_DAYS * 864e5);
     const dayKeys = (await $.store.keys()).filter((k) => k.startsWith(DAY_PREFIX)).sort();
+    const entries = [];
     for (const key of dayKeys) {
-      if (key.slice(DAY_PREFIX.length) < cutoff) {
+      const day = dayOfKey(key);
+      if (day < cutoff) {
         await $.store.delete(key);
         continue;
       }
       const data = await $.store.get(key) ?? {};
-      dayBuckets.set(key, { data, bytes: bucketBytes(key, data) });
+      entries.push({ key, day, data, bytes: bucketBytes(key, data) });
     }
-    await enforceStoreBudget($);
-    for (const { data } of dayBuckets.values()) {
+    let total = entries.reduce((sum, e) => sum + e.bytes, 0);
+    const survivors = [];
+    for (const entry of entries) {
+      if (total > MAX_STORE_BYTES) {
+        await $.store.delete(entry.key);
+        total -= entry.bytes;
+        continue;
+      }
+      survivors.push(entry);
+    }
+    const mergedDays = /* @__PURE__ */ new Map();
+    for (const { day, data } of survivors) {
+      const merged = mergedDays.get(day) ?? {};
+      Object.assign(merged, data);
+      mergedDays.set(day, merged);
+    }
+    for (const data of mergedDays.values()) {
       for (const [blockKey, { h, d }] of Object.entries(data)) {
         if (!blocks.has(blockKey) || !blocks.get(blockKey).fromEvent) {
           blocks.set(blockKey, { time: h, duration: d, fromEvent: true });
@@ -199,16 +239,20 @@ function pinTiming($, blockKey, {
 }
 function markForSave($, blockKey) {
   pendingKeys.add(blockKey);
-  flushTimer ??= $.clock.after(
-    1e3,
-    () => flush($).then(
-      () => recordSuccess("flush"),
-      (err) => recordFailure($, "flush", messageOf(err))
-    )
-  );
+  flushTimer ??= $.clock.after(1e3, () => {
+    flushChain = flushChain.then(async () => {
+      try {
+        await flush($);
+        recordSuccess("flush");
+      } catch (err) {
+        await recordFailure($, "flush", messageOf(err));
+      }
+    });
+  });
 }
 async function flush($) {
   flushTimer = void 0;
+  const segment = await resolveSessionSegment($);
   const byDay = /* @__PURE__ */ new Map();
   for (const blockKey of pendingKeys) {
     const entry = blocks.get(blockKey);
@@ -220,21 +264,18 @@ async function flush($) {
   }
   pendingKeys.clear();
   for (const [day, entries] of byDay) {
-    const fresh = await $.store.get(day);
-    const merged = { ...dayBuckets.get(day)?.data, ...fresh, ...entries };
-    dayBuckets.set(day, { data: merged, bytes: bucketBytes(day, merged) });
+    const own = ownBuckets.get(day) ?? {};
+    Object.assign(own, entries);
+    ownBuckets.set(day, own);
+    const key = `${day}/${segment}`;
     await enforceStoreBudget($, day);
     try {
-      await $.store.set(day, merged);
+      await $.store.set(key, own);
     } catch {
-      const oldest = (await $.store.keys()).filter((k) => k.startsWith(DAY_PREFIX) && k !== day).sort()[0];
-      if (oldest) {
-        dayBuckets.delete(oldest);
-        await $.store.delete(oldest);
-        try {
-          await $.store.set(day, merged);
-        } catch {
-        }
+      await enforceStoreBudget($, day);
+      try {
+        await $.store.set(key, own);
+      } catch {
       }
     }
   }

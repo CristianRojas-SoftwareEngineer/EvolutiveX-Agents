@@ -1,6 +1,6 @@
 # Proceso de publicación
 
-Cómo se corta y publica una versión de **EvolutiveX Agents**. El proceso es deliberadamente más simple que el del motor ([AI-Voice-InterConnector/docs/RELEASING.md](https://github.com/CristianRojas-SoftwareEngineer/AI-Voice-InterConnector/blob/main/docs/RELEASING.md)): aquí no hay CI de publicación ni artefactos binarios por plataforma — el paquete del plugin vive en `plugins/evolutivex-agents/` y se distribuye clonando el repo con su `dist/` y `vendor/` commiteados, y **el release es un tag de git precedido por este checklist**. El CI de CircleCI corre en cada push como verificación continua (no participa del corte); Claude Code calcula la versión publicada desde `version` en `plugins/evolutivex-agents/.claude-plugin/plugin.json` en la rama del marketplace, en sincronía obligatoria con `package.json` y `CHANGELOG.md` (el tag fija la trazabilidad del corte y permite fijar la fuente con `#vX.Y.Z`).
+Cómo se corta y publica una versión de **EvolutiveX Agents**. El proceso es deliberadamente más simple que el del motor ([AI-Voice-InterConnector/docs/RELEASING.md](https://github.com/CristianRojas-SoftwareEngineer/AI-Voice-InterConnector/blob/main/docs/RELEASING.md)): aquí no hay CI de publicación ni artefactos binarios por plataforma — el paquete del plugin vive en `plugins/evolutivex-agents/` y se distribuye clonando el repo con su `dist/` y `vendor/` commiteados, y **el release es un tag de git precedido por este checklist**. El CI de CircleCI corre en cada push como verificación continua (no participa del corte), salvo el job `verify-release-tag`, que en cada tag `vX.Y.Z` contrasta la anotación `smoke:<sha>` del tag contra su árbol; Claude Code calcula la versión publicada desde `version` en `plugins/evolutivex-agents/.claude-plugin/plugin.json` en la rama del marketplace, en sincronía obligatoria con `package.json` y `CHANGELOG.md` (el tag fija la trazabilidad del corte y permite fijar la fuente con `#vX.Y.Z`).
 
 ## Tabla de contenidos
 
@@ -121,9 +121,10 @@ En orden; cada paso asume el anterior.
 7. **Commit, tag y push**:
    ```bash
    git commit -m "release: vX.Y.Z"
-   git tag vX.Y.Z
+   git tag -a vX.Y.Z -m "smoke:<sha-del-commit-probado-en-el-smoke>"
    git push origin main vX.Y.Z
    ```
+   La anotación `smoke:<sha>` es la identidad machine-readable del árbol probado: el job `verify-release-tag` de CircleCI la contrasta contra el árbol etiquetado al pushear el tag.
    El tag es el punto de no retorno: la versión publicada la gobierna `version` en `plugins/evolutivex-agents/.claude-plugin/plugin.json` en la rama del marketplace (en sincronía con `package.json` y `CHANGELOG.md`), así que a partir del push los usuarios pueden instalar exactamente ese estado; el tag fija su trazabilidad y permite fijar la fuente con `#vX.Y.Z`.
 
 ## Sincronización con un release del motor
@@ -291,7 +292,9 @@ corresponde al smoke de una **release ya publicada**, no a éste.
 # Clon siempre fresco y fijado al commit actual del árbol de desarrollo: uno
 # previo en $PLUGIN_E2E se descarta (podría ser de otro commit, o ni siquiera
 # contener cambios aún sin commitear del origen). El commit del smoke queda
-# en $smokeCommit para contrastarlo con el tag en la Fase 3.
+# en $smokeCommit: la Fase 3 lo graba en la anotación del tag y lo contrasta
+# antes del push; tras el push, el job verify-release-tag de CircleCI repite
+# la misma comprobación contra el tag publicado.
 $smokeCommit = (git -C $PLUGIN_DEV rev-parse HEAD).Trim()
 if (Test-Path $PLUGIN_E2E) { Remove-Item -Recurse -Force $PLUGIN_E2E }
 # Smoke previo a publicar: clon local, porque los cambios aún no están en GitHub.
@@ -538,10 +541,12 @@ Select-String -Path "$PLUGIN_DEV\README.md","$PLUGIN_DEV\docs\INTEGRATION.md" `
 # 6. Commit, tag y push. Antes de publicar, ata el tag al smoke: entre el
 #    commit probado ($smokeCommit, Fase 2) y el del tag solo puede haber el
 #    bump de versión y el changelog; cualquier otro archivo aborta el corte.
+#    El tag es anotado y su mensaje lleva smoke:<sha>: es la identidad que el
+#    job verify-release-tag de CircleCI verifica tras el push.
 Push-Location $PLUGIN_DEV
 git add -A
 git commit -m "release: v$V"
-git tag "v$V"
+git tag -a "v$V" -m "smoke:$smokeCommit"
 $tocados = git diff --name-only $smokeCommit "v$V`^{commit}"
 $permitidos = @("package.json", "package-lock.json", "plugins/evolutivex-agents/.claude-plugin/plugin.json", "CHANGELOG.md")
 $extra = @($tocados | Where-Object { $_ -notin $permitidos })

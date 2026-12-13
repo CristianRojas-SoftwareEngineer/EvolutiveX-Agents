@@ -11,15 +11,7 @@
 // van a worker.log; si la voz falta, no tiene sus anuncios o su nombre es
 // ilegal, además emite una notificación de escritorio con el remedio, una sola
 // vez por problema (voice-problem.ts), sin pasar por el stdout de ningún hook.
-import {
-  readFileSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { join } from "node:path";
+import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import {
   appendRotatingLog,
   LOG_MAX_BYTES,
@@ -35,6 +27,11 @@ import {
   workerLogPath,
   workerPidPath,
 } from "../lib/state-dir.js";
+import {
+  claimStaleLock,
+  STALE_CLAIM_MS,
+  sweepStaleClaims,
+} from "../lib/rename-claim.js";
 import { claimNext, clearQueue, listPending, pruneQueue } from "./queue.js";
 import type { QueueItem } from "./queue.js";
 import { resolveCli, runCliWithTimeout } from "./resolve-cli.js";
@@ -197,27 +194,24 @@ function acquireLock(): boolean {
   if (Number.isInteger(owner) && isAlive(owner)) return false;
   if (!Number.isInteger(owner) && !isStaleEmptyPidFile(pidPath)) return false;
   const claimPath = `${pidPath}.reclamar-${process.pid}`;
-  try {
-    renameSync(pidPath, claimPath);
-  } catch {
-    return false; // Otro proceso ganó el renombre o el archivo ya no está.
-  }
-  let claimed: number;
-  try {
-    claimed = Number.parseInt(readFileSync(claimPath, "utf8").trim(), 10);
-  } catch {
-    claimed = NaN;
-  }
-  if (Number.isInteger(claimed) && isAlive(claimed)) {
-    // El archivo cambió bajo nuestros pies: restaurar y ceder.
-    try {
-      renameSync(claimPath, pidPath);
-    } catch {
-      // Si no se puede restaurar, el nuevo dueño manda.
-    }
-    return false;
-  }
-  rmSync(claimPath, { force: true });
+  const claimed = claimStaleLock(
+    pidPath,
+    claimPath,
+    () => {
+      try {
+        const parsed = Number.parseInt(
+          readFileSync(claimPath, "utf8").trim(),
+          10,
+        );
+        return Number.isInteger(parsed) ? parsed : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    isAlive,
+    false,
+  );
+  if (!claimed) return false;
   return createPidFile(pidPath);
 }
 
@@ -373,23 +367,8 @@ async function drainQueue(): Promise<void> {
 
 // Restos de una reclamación del lock interrumpida por un crash entre el
 // renombre y el borrado: solo se barren los envejecidos, nunca uno en curso.
-const STALE_CLAIM_MS = 60_000;
-
 function sweepStaleLockClaims(): void {
-  try {
-    for (const name of readdirSync(stateDir())) {
-      if (!name.startsWith("worker.pid.reclamar-")) continue;
-      const file = join(stateDir(), name);
-      try {
-        if (Date.now() - statSync(file).mtimeMs > STALE_CLAIM_MS)
-          rmSync(file, { force: true });
-      } catch {
-        // Mejor esfuerzo: el próximo arranque lo reintenta.
-      }
-    }
-  } catch {
-    // Sin state dir legible no hay nada que barrer.
-  }
+  sweepStaleClaims(stateDir(), "worker.pid.reclamar-", STALE_CLAIM_MS, false);
 }
 
 async function main(): Promise<void> {
