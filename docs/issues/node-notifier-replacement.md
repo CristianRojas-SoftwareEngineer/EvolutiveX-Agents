@@ -1,7 +1,7 @@
 # Deuda técnica diferida: sustituir node-notifier por adaptadores propios
 
 - **Estado**: diferido por decisión expresa del mantenedor (2026-12-13). No se aborda ahora porque exige trabajo de revisión y depuración multiplataforma; queda registrada aquí para retomarla con el contexto completo.
-- **Base**: commit `a32d06a` y posteriores. Relacionada con `S3-06` y `S2-05` de [docs/PROJECT-REVIEW.md](../PROJECT-REVIEW.md).
+- **Base**: commit `a32d06a` y posteriores. Relacionada con los hallazgos `S3-06` y `S2-05` de la auditoría de fiabilidad, archivados en el historial de git.
 
 ## Qué se difiere
 
