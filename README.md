@@ -179,7 +179,7 @@ Notas:
 
 - Claude Code lanzado desde una GUI puede no heredar el entorno de la shell. Si `status` reporta la clave ausente, define la variable de forma persistente (o lanza Claude Code desde una terminal donde esté definida) y reinicia Claude Code.
 - No uses `.env`: el plugin no lo lee.
-- Para activar el parafraseo: define `GEMINI_API_KEY` y fija `/config` → `evolutivex-agents.messageMode` en `llm`. `status` confirma `gemini key: configurada` sin mostrar el valor.
+- Para activar el parafraseo: define `GEMINI_API_KEY` y fija `/config` → `evolutivex-agents.messageMode` en `llm`. `status` confirma `clave de Gemini: configurada` sin mostrar el valor.
 
 Ver modelo de amenazas completo en [SECURITY.md](SECURITY.md). La skill `/evolutivex-agents:narrate` muestra el estado y narra a demanda; las preferencias se cambian en `/config`.
 

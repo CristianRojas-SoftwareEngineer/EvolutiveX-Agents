@@ -1,6 +1,6 @@
 # Especificación de diseño: clonado de voz y voz activa
 
-> **Estado**: implementada en el plugin (pendiente de release) · **Versión base del plugin**: 0.1.0 · **Contrato del motor verificado**: AI Voice-InterConnector v0.45.0 · **Fecha**: 2026-11-15
+> **Estado**: implementada y publicada en el plugin (0.2.0) · **Contrato del motor verificado**: AI Voice-InterConnector v0.45.0 · **Fecha**: 2026-11-15
 
 Este documento fija el diseño y los criterios de aceptación para que el usuario narre la actividad de Claude Code con **su propia voz**, clonada con el motor AI Voice-InterConnector. Es la fuente de verdad funcional de la feature: la implementación, la documentación de usuario y los tests se derivan de él.
 
@@ -507,7 +507,7 @@ Con el motor real y una sesión de Claude Code: clonar la voz por micrófono con
 
 | Documento                                           | Cambio                                                                                                                            |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `docs/specs/VOICE_CLONING.md`                       | Pasa a «implementada» con la versión del plugin.                                                                                  |
+| `docs/specs/VOICE_CLONING.md`                       | Implementada y publicada en 0.2.0, con el contrato verificado contra el corte vigente del motor.                                                                                  |
 | `docs/INTEGRATION.md`                               | Superficies `voice *`, `version --json`, `--voice` y `--warm-voice`, con sus códigos.                                             |
 | `README.md`                                         | Campo `voice` en la tabla de `/config`, comando de voz y privacidad de la referencia.                                             |
 | `SECURITY.md`                                       | La referencia es local; el _state dir_ suma `active-voice`, `custom-display-name`, `voice-problem.json` y `voice-operation.lock`. |

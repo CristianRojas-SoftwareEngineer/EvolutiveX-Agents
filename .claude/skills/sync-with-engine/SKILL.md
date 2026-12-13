@@ -20,7 +20,7 @@ Support is exclusive: a single verified cut, which is also the minimum. It is de
 
 ## User communication
 
-All user-facing output is in **Spanish**, per `<language_policy>` in `.claude/skills/artifact-structuring/SKILL.md`. Code comments and commit messages are also Spanish (AGENTS.md §0).
+All user-facing output is in **Spanish**, per the `<language_policy>` of the global `artifact-structuring` skill. Code comments and commit messages are also Spanish (AGENTS.md §0).
 <!-- </user_communication> -->
 
 <!-- <inputs> -->

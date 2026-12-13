@@ -237,7 +237,7 @@ Notas de contrato que el runbook asume (verificado en código fuente):
 - `narrate-ctl status` **no** reporta el daemon; el estado del daemon se consulta
   con `ai-voice-interconnector daemon status --json`.
 - `narrate-ctl status` **nunca** imprime el valor de ninguna clave: solo muestra
-  `gemini key:   configurada|ausente`.
+  `clave de Gemini: configurada|ausente`.
 - `narrate-ctl say` pasa el texto directo a `ai-voice-interconnector speech say --text ... --voice <voz> --daemon --json`
   (pipeline TTS + daemon), con la voz de `--voice` o la activa del último
   evento, y traduce un fallo del motor a su remedio; **no** ejercita la
@@ -360,7 +360,7 @@ Test-Path "$PLUGIN_E2E\plugins\evolutivex-agents\dist\notification-hook.js"
 Valida el pipeline TTS + daemon y el canal de notificaciones de escritorio de forma aislada. No requiere claves.
 
 ```powershell
-narrate-ctl status                    # preferencias: /config → evolutivex-agents.*; gemini key: ausente
+narrate-ctl status                    # preferencias: /config → evolutivex-agents.*; clave de Gemini: ausente
 node "$PLUGIN_E2E\plugins\evolutivex-agents\dist\notification-register.js" --install
 node "$PLUGIN_E2E\plugins\evolutivex-agents\dist\notification-register.js" --status
 node "$PLUGIN_E2E\plugins\evolutivex-agents\dist\notification-cli.js" --event-type SessionStart --message "Prueba visual E2E" --silent
@@ -408,7 +408,7 @@ claude --plugin-dir "$PLUGIN_E2E\plugins\evolutivex-agents"
   2. Fija `evolutivex-agents.messageMode` en `llm` en `/config` y confirma la
      clave:
      ```powershell
-     narrate-ctl status        # gemini key: configurada
+     narrate-ctl status        # clave de Gemini: configurada
      ```
   3. Lanza Claude desde esa misma sesión y dispara **`Stop`** — es la única
      superficie que enruta al LLM.
