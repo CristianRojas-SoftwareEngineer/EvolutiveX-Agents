@@ -112,7 +112,7 @@ jobs:
           name: Verificar invariantes de empaquetado del plugin
           command: |
             echo "[STEP] Verificar invariantes de empaquetado del plugin - INICIO"
-            node --input-type=module <<'NODE'
+            node --input-type=module \<<'NODE'
             import { existsSync, readFileSync } from "node:fs";
             const fail = (message) => {
               console.error(message);
