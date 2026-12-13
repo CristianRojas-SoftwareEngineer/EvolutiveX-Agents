@@ -1249,8 +1249,10 @@ test("teardown vacía la cola, detiene el worker y borra el state dir", async (t
     { windowsHide: true, stdio: "ignore", detached: true },
   );
   sleeper.unref();
-  const exited = new Promise<number | null>((resolve) =>
-    sleeper.once("exit", (code) => resolve(code)),
+  // Ojo: morir por señal llega con code=null, igual que el timeout de la
+  // carrera; por eso el centinela de salida es la señal o el código, no null.
+  const exited = new Promise<string | null>((resolve) =>
+    sleeper.once("exit", (code, signal) => resolve(signal ?? String(code))),
   );
   try {
     assert.ok(sleeper.pid);
