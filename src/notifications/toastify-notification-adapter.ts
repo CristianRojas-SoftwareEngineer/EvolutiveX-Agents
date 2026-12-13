@@ -5,8 +5,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // Adaptador concreto que ejecuta el binario toastify vendorizado.
-// El cuerpo viaja por stdin (argumento `-`) y el título como posicional;
-// el resultado del backend se traduce a códigos cerrados de entrega, sin
+// El cuerpo viaja por stdin (argumento `-`); el título va como posicional y
+// es visible en el argv del proceso hijo durante su corta ejecución. El
+// resultado del backend se traduce a códigos cerrados de entrega, sin
 // propagar jamás el texto de error ni la línea de comando.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";

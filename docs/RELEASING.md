@@ -5,6 +5,7 @@ Cómo se corta y publica una versión de **EvolutiveX Agents**. El proceso es de
 ## Tabla de contenidos
 
 - [Modelo de versionado](#modelo-de-versionado)
+- [Binarios vendorizados (toastify)](#binarios-vendorizados-toastify)
 - [Prerequisitos del corte](#prerequisitos-del-corte)
 - [Checklist de release](#checklist-de-release)
 - [Sincronización con un release del motor](#sincronización-con-un-release-del-motor)
@@ -33,7 +34,37 @@ Cómo se corta y publica una versión de **EvolutiveX Agents**. El proceso es de
   (`engine.aiVoiceInterConnector`): soporte exclusivo a ese único corte, que es
   a la vez el mínimo.
 
-## Prerequisitos del corte
+## Binarios vendorizados (toastify)
+
+El canal de escritorio ejecuta el binario `toastify` vendorizado en
+`plugins/evolutivex-agents/vendor/toastify/<so>-<arch>/` (Windows x64, Linux
+x64/arm64, macOS arm64/x64). El pin vigente es el commit
+`710440e950edd2c8006df8cd846fc9bbf2daaf48` de `hoodie/toastify` (paquete
+0.5.5, `notify-rust` 4.18.2 por lockfile), compilado con Rust 1.96.0; el
+mismo SHA consta en el `NOTICE` raíz y en su copia del paquete.
+
+Para actualizar los binarios a un commit nuevo:
+
+1. Clonar `hoodie/toastify`, apartar el SHA completo nuevo y actualizar ese
+   SHA en esta sección y en el `NOTICE`.
+2. Compilar con `cargo build --release --locked` en cada destino: en un host
+   Windows para `windows-x64/toastify.exe`; en un contenedor
+   `rust:1.96-bookworm` para `linux-x64/toastify` —y otro contenedor con
+   `--platform linux/arm64` para `linux-arm64/toastify`—, despojando símbolos
+   con `strip` en Linux; en un Mac (o en un job temporal de CI sobre el
+   executor macOS, descargando los artefactos) para `macos-arm64/toastify`
+   (nativo arm64) y `macos-x64/toastify` (`--target x86_64-apple-darwin`).
+3. Copiar cada ejecutable a su carpeta en `vendor/toastify/` y fijar el bit
+   de ejecución en git (`git update-index --chmod=+x`) en los binarios Unix:
+   desde Windows el sistema de archivos no lo conserva solo.
+4. Ejecutar `npm run build` para regenerar `vendor/SHA256SUMS` y commitear
+   binarios, manifiesto y el nuevo pin juntos. `npm run check-dist` debe
+   quedar en verde antes de seguir.
+
+Los binarios se prueban donde hay un host de su arquitectura: la suite
+ejecuta el binario del host actual (`--version`) en los tres jobs de CI, así
+que macos-x64 y linux-arm64 quedan verificados por compilación, no por
+ejecución en CI.
 
 Antes de empezar el checklist, en `main` debe estar todo en verde:
 
