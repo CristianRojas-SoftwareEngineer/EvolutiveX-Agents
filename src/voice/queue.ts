@@ -9,12 +9,13 @@
 // instantánea de la configuración efectiva al encolar (`{payload, voice,
 // messageMode, voiceEnabled, notificationsEnabled}`), de modo que cada evento
 // se narra con la configuración de /config de su momento aunque el worker
-// haya heredado un entorno anterior. El worker drena en orden lexicográfico
-// de nombre (timestamp monotónico + secuencia por proceso + pid + aleatorio,
-// todos de ancho fijo): es el orden de llegada en un mismo proceso y, entre
-// procesos, el del timestamp de generación — salvo empates en el mismo
-// milisegundo, que desempata el pid y no el instante exacto de publicación.
-// Los archivos se borran al reclamarlos, por lo que la cola es persistente
+// haya heredado un entorno anterior. El orden entre procesos es FIFO
+// estricto por publicación: `enqueuePayload` asigna una secuencia global
+// persistida (`.seq`) y publica el archivo (temporal + rename) bajo el mismo
+// lock que asigna la secuencia (`.seq.lock`), de modo que el orden de los
+// nombres (secuencia + timestamp + pid + aleatorio, de ancho fijo) es el
+// orden en que los ítems quedaron publicados, también con hooks concurrentes
+// en el mismo milisegundo. Los archivos se borran al reclamarlos, por lo que la cola es persistente
 // solo mientras hay eventos pendientes y no hay riesgo de narrar dos veces el
 // mismo evento. Un archivo sin la forma esperada se descarta como inválido.
 import {
@@ -86,38 +87,112 @@ function minimalPayload(payload: HookPayload): HookPayload {
 const MAX_PENDING = 64;
 const MAX_AGE_MS = 60 * 60 * 1000; // 1 h
 
-let lastTimeMs = 0;
-let seq = 0;
+// Secuencia global de publicación: contador persistido en `.seq`, asignado y
+// publicado bajo el lock-directorio `.seq.lock`. Mantener la asignación y el
+// rename dentro de la misma exclusión es lo que hace el orden FIFO estricto
+// entre procesos: sin lock compartido, contadores por proceso empatan en el
+// mismo milisegundo y desempata el PID, no la llegada.
+const SEQ_FILE = ".seq";
+const SEQ_LOCK_DIR = ".seq.lock";
+const SEQ_LOCK_TIMEOUT_MS = 2000;
+const SEQ_LOCK_POLL_MS = 5;
+// Un lock sin dueño vivo es un hook muerto a mitad de enqueue: se reclama por
+// renombre (atómico) en lugar de esperar para siempre.
+const SEQ_LOCK_STALE_MS = 5000;
 
-/**
- * Genera un nombre de archivo con segmentos de ancho fijo cuyo orden
- * lexicográfico coincide estrictamente con el orden de llegada (FIFO),
- * incluso ante múltiples inserciones dentro del mismo milisegundo o
- * retrocesos breves del reloj del sistema.
- */
-function nextQueueFileName(): string {
-  const now = Date.now();
-  if (now > lastTimeMs) {
-    lastTimeMs = now;
-    seq = 0;
-  } else {
-    seq += 1;
-    if (seq > 999_999) {
-      lastTimeMs += 1;
-      seq = 0;
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function seqLockPath(dir: string): string {
+  return join(dir, SEQ_LOCK_DIR);
+}
+
+/** Toma el lock de secuencia; false solo si vence el plazo (degradado). */
+function acquireSeqLock(dir: string): boolean {
+  const lockDir = seqLockPath(dir);
+  const deadline = Date.now() + SEQ_LOCK_TIMEOUT_MS;
+  for (;;) {
+    try {
+      mkdirSync(lockDir, { mode: 0o700 });
+      return true;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
     }
+    try {
+      if (Date.now() - statSync(lockDir).mtimeMs > SEQ_LOCK_STALE_MS) {
+        const claim = `${lockDir}.reclamar-${process.pid}`;
+        try {
+          renameSync(lockDir, claim);
+          rmSync(claim, { recursive: true, force: true });
+        } catch {
+          // Otro proceso ganó el renombre: se reintenta el mkdir normal.
+        }
+        continue;
+      }
+    } catch {
+      // El lock desapareció entre el intento y el stat: reintentar.
+    }
+    if (Date.now() >= deadline) return false;
+    sleepSync(SEQ_LOCK_POLL_MS);
   }
-  const ts = String(lastTimeMs).padStart(13, "0");
-  const step = String(seq).padStart(6, "0");
-  const pid = String(process.pid).padStart(10, "0");
-  const rand = Math.random().toString(36).slice(2, 10).padEnd(8, "0");
-  return `${ts}-${step}-${pid}-${rand}.json`;
+}
+
+function releaseSeqLock(dir: string): void {
+  rmSync(seqLockPath(dir), { recursive: true, force: true });
 }
 
 /**
- * Escribe un payload y su configuración en la cola de forma atómica (temporal
- * + rename, `0600` en POSIX) y devuelve su ruta. Sin instantánea explícita se
- * anotan los valores por defecto locales (`local`, voz y avisos activos).
+ * Última secuencia asignada conocida: el contador persistido, sin bajar nunca
+ * del máximo presente en los nombres pendientes (cura un `.seq` corrupto o
+ * ausente sin reutilizar secuencias ya publicadas).
+ */
+function readSeqState(dir: string): number {
+  let current = 0;
+  try {
+    const parsed = Number.parseInt(
+      readFileSync(join(dir, SEQ_FILE), "utf8").trim(),
+      10,
+    );
+    if (Number.isInteger(parsed) && parsed > current) current = parsed;
+  } catch {
+    // Sin contador legible: manda el escaneo de pendientes.
+  }
+  for (const name of listPendingIn(dir)) {
+    const seq = Number.parseInt(name.split("-")[0] ?? "", 10);
+    if (Number.isInteger(seq) && seq > current) current = seq;
+  }
+  return current;
+}
+
+/** Persiste la secuencia recién asignada (temporal + rename, bajo el lock). */
+function persistSeq(dir: string, seq: number): void {
+  const tmp = join(dir, `.seq.tmp-${process.pid}`);
+  writeFileSync(tmp, `${seq}\n`, { encoding: "utf8", mode: 0o600 });
+  renameSync(tmp, join(dir, SEQ_FILE));
+}
+
+/**
+ * Nombre del ítem para una secuencia ya asignada, con segmentos de ancho fijo
+ * tras la secuencia (timestamp informativo, pid y aleatorio anti-colisión).
+ */
+function queueFileName(seq: number): string {
+  const ts = String(Date.now()).padStart(13, "0");
+  const order = String(seq).padStart(12, "0");
+  const pid = String(process.pid).padStart(10, "0");
+  const rand = Math.random().toString(36).slice(2, 10).padEnd(8, "0");
+  return `${order}-${ts}-${pid}-${rand}.json`;
+}
+
+/**
+ * Escribe un payload y su configuración en la cola y devuelve su ruta. La
+ * secuencia global se asigna y el archivo se publica (temporal + rename,
+ * `0600` en POSIX) bajo el lock de secuencia: el orden por nombre es el orden
+ * de publicación entre procesos (FIFO estricto). Si el lock no se obtiene en
+ * plazo (titular muerto no reclamable), se publica degradado con la siguiente
+ * secuencia leída sin persistir — el evento no se pierde, solo puede perder
+ * el orden fino. Sin instantánea explícita se anotan los valores por defecto
+ * locales (`local`, voz y avisos activos).
  */
 export function enqueuePayload(
   payload: HookPayload,
@@ -127,9 +202,6 @@ export function enqueuePayload(
   ensureStateDir();
   const dir = queueDir();
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const name = nextQueueFileName();
-  const finalPath = join(dir, name);
-  const tmpPath = join(dir, `.tmp-${name}`);
   const item: QueueItem = {
     payload: minimalPayload(payload),
     voice,
@@ -137,17 +209,25 @@ export function enqueuePayload(
     voiceEnabled: snapshot.voiceEnabled,
     notificationsEnabled: snapshot.notificationsEnabled,
   };
-  writeFileSync(tmpPath, JSON.stringify(item), {
-    encoding: "utf8",
-    mode: 0o600,
-  });
-  renameSync(tmpPath, finalPath);
-  return finalPath;
+  const locked = acquireSeqLock(dir);
+  try {
+    const seq = readSeqState(dir) + 1;
+    if (locked) persistSeq(dir, seq);
+    const name = queueFileName(seq);
+    const finalPath = join(dir, name);
+    writeFileSync(join(dir, `.tmp-${name}`), JSON.stringify(item), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+    renameSync(join(dir, `.tmp-${name}`), finalPath);
+    return finalPath;
+  } finally {
+    if (locked) releaseSeqLock(dir);
+  }
 }
 
-/** Lista los archivos de la cola ordenados por nombre (orden de llegada). */
-export function listPending(): string[] {
-  const dir = queueDir();
+/** Lista los archivos de un directorio de cola ordenados por nombre. */
+function listPendingIn(dir: string): string[] {
   try {
     return readdirSync(dir)
       .filter((f) => f.endsWith(".json") && !f.startsWith(".tmp-"))
@@ -155,6 +235,11 @@ export function listPending(): string[] {
   } catch {
     return [];
   }
+}
+
+/** Lista los archivos de la cola ordenados por nombre (orden de publicación). */
+export function listPending(): string[] {
+  return listPendingIn(queueDir());
 }
 
 /**

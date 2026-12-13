@@ -129,33 +129,79 @@ function minimalPayload(payload) {
   return clean;
 }
 var MAX_AGE_MS = 60 * 60 * 1e3;
-var lastTimeMs = 0;
-var seq = 0;
-function nextQueueFileName() {
-  const now = Date.now();
-  if (now > lastTimeMs) {
-    lastTimeMs = now;
-    seq = 0;
-  } else {
-    seq += 1;
-    if (seq > 999999) {
-      lastTimeMs += 1;
-      seq = 0;
+var SEQ_FILE = ".seq";
+var SEQ_LOCK_DIR = ".seq.lock";
+var SEQ_LOCK_TIMEOUT_MS = 2e3;
+var SEQ_LOCK_POLL_MS = 5;
+var SEQ_LOCK_STALE_MS = 5e3;
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+function seqLockPath(dir) {
+  return join2(dir, SEQ_LOCK_DIR);
+}
+function acquireSeqLock(dir) {
+  const lockDir = seqLockPath(dir);
+  const deadline = Date.now() + SEQ_LOCK_TIMEOUT_MS;
+  for (; ; ) {
+    try {
+      mkdirSync2(lockDir, { mode: 448 });
+      return true;
+    } catch (err) {
+      if (err.code !== "EEXIST") throw err;
     }
+    try {
+      if (Date.now() - statSync(lockDir).mtimeMs > SEQ_LOCK_STALE_MS) {
+        const claim = `${lockDir}.reclamar-${process.pid}`;
+        try {
+          renameSync(lockDir, claim);
+          rmSync(claim, { recursive: true, force: true });
+        } catch {
+        }
+        continue;
+      }
+    } catch {
+    }
+    if (Date.now() >= deadline) return false;
+    sleepSync(SEQ_LOCK_POLL_MS);
   }
-  const ts = String(lastTimeMs).padStart(13, "0");
-  const step = String(seq).padStart(6, "0");
+}
+function releaseSeqLock(dir) {
+  rmSync(seqLockPath(dir), { recursive: true, force: true });
+}
+function readSeqState(dir) {
+  let current = 0;
+  try {
+    const parsed = Number.parseInt(
+      readFileSync2(join2(dir, SEQ_FILE), "utf8").trim(),
+      10
+    );
+    if (Number.isInteger(parsed) && parsed > current) current = parsed;
+  } catch {
+  }
+  for (const name of listPendingIn(dir)) {
+    const seq = Number.parseInt(name.split("-")[0] ?? "", 10);
+    if (Number.isInteger(seq) && seq > current) current = seq;
+  }
+  return current;
+}
+function persistSeq(dir, seq) {
+  const tmp = join2(dir, `.seq.tmp-${process.pid}`);
+  writeFileSync(tmp, `${seq}
+`, { encoding: "utf8", mode: 384 });
+  renameSync(tmp, join2(dir, SEQ_FILE));
+}
+function queueFileName(seq) {
+  const ts = String(Date.now()).padStart(13, "0");
+  const order = String(seq).padStart(12, "0");
   const pid = String(process.pid).padStart(10, "0");
   const rand = Math.random().toString(36).slice(2, 10).padEnd(8, "0");
-  return `${ts}-${step}-${pid}-${rand}.json`;
+  return `${order}-${ts}-${pid}-${rand}.json`;
 }
 function enqueuePayload(payload, voice, snapshot = DEFAULT_SNAPSHOT) {
   ensureStateDir();
   const dir = queueDir();
   mkdirSync2(dir, { recursive: true, mode: 448 });
-  const name = nextQueueFileName();
-  const finalPath = join2(dir, name);
-  const tmpPath = join2(dir, `.tmp-${name}`);
   const item = {
     payload: minimalPayload(payload),
     voice,
@@ -163,20 +209,31 @@ function enqueuePayload(payload, voice, snapshot = DEFAULT_SNAPSHOT) {
     voiceEnabled: snapshot.voiceEnabled,
     notificationsEnabled: snapshot.notificationsEnabled
   };
-  writeFileSync(tmpPath, JSON.stringify(item), {
-    encoding: "utf8",
-    mode: 384
-  });
-  renameSync(tmpPath, finalPath);
-  return finalPath;
+  const locked = acquireSeqLock(dir);
+  try {
+    const seq = readSeqState(dir) + 1;
+    if (locked) persistSeq(dir, seq);
+    const name = queueFileName(seq);
+    const finalPath = join2(dir, name);
+    writeFileSync(join2(dir, `.tmp-${name}`), JSON.stringify(item), {
+      encoding: "utf8",
+      mode: 384
+    });
+    renameSync(join2(dir, `.tmp-${name}`), finalPath);
+    return finalPath;
+  } finally {
+    if (locked) releaseSeqLock(dir);
+  }
 }
-function listPending() {
-  const dir = queueDir();
+function listPendingIn(dir) {
   try {
     return readdirSync(dir).filter((f) => f.endsWith(".json") && !f.startsWith(".tmp-")).sort();
   } catch {
     return [];
   }
+}
+function listPending() {
+  return listPendingIn(queueDir());
 }
 function listTempFiles() {
   try {

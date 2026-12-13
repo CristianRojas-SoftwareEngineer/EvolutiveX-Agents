@@ -2,7 +2,7 @@
 
 ## Resumen ejecutivo
 
-Auditoría de fiabilidad y seguridad de **EvolutiveX Agents**, plugin de Claude Code, sobre el commit `3035494` de la rama `main`. Se identificaron **16 hallazgos**: 7 de impacto alto (S3), 7 medio (S2) y 2 bajo (S1); no se identificaron hallazgos S4 ni S0. Tras la auditoría se corrigió S2-03. Una revisión posterior, sobre el árbol `0.3.0` (`9c6c604`) más las correcciones reunidas en `[No publicado]` del `CHANGELOG.md`, corrigió además S3-01 a S3-07, S2-01, S2-02, S2-05, S2-06, S2-07, S1-01 y S1-02 (ver «Resolución en la revisión posterior»). Queda **1 pendiente acotado**: S2-04 (sin garantía de orden estricto entre procesos en el mismo milisegundo; la afirmación de FIFO estricto se corrigió en el código y la documentación).
+Auditoría de fiabilidad y seguridad de **EvolutiveX Agents**, plugin de Claude Code, sobre el commit `3035494` de la rama `main`. Se identificaron **16 hallazgos**: 7 de impacto alto (S3), 7 medio (S2) y 2 bajo (S1); no se identificaron hallazgos S4 ni S0. Tras la auditoría se corrigió S2-03. Una revisión posterior, sobre el árbol `0.3.0` (`9c6c604`) más las correcciones reunidas en `[No publicado]` del `CHANGELOG.md`, corrigió además S3-01 a S3-07, S2-01, S2-02, S2-04, S2-05, S2-06, S2-07, S1-01 y S1-02 (ver «Resolución en la revisión posterior»). S2-04 se cerró con publicación coordinada (secuencia global bajo lock en `enqueuePayload`), y `uuid` vía `node-notifier@10` quedó con decisión registrada (ver «Confirmación en CI y límites»).
 
 Las verificaciones reproducen mecanismos bajo condiciones aisladas, no demuestran que todos los impactos hayan ocurrido en sesiones de usuarios ni miden la frecuencia natural de las carreras. La evidencia y los límites específicos acompañan a cada hallazgo. Las correcciones posteriores a la auditoría se indican en el índice y en el hallazgo correspondiente.
 
@@ -28,24 +28,24 @@ En los apartados siguientes, «evidencia» identifica las fuentes; «causa» des
 
 ## Índice de hallazgos
 
-| ID    | Título                                                     | Severidad  | Prioridad | Área/plataforma           | Decisión requerida | Estado              |
-| ----- | ---------------------------------------------------------- | ---------- | --------- | ------------------------- | ------------------ | ------------------- |
-| S3-01 | Configuración obsoleta en el worker                        | S3 — Alto  | P1        | Voz/privacidad            | Sí                 | Resuelto            |
-| S3-02 | Recuperación no atómica del lock del worker                | S3 — Alto  | P1        | Voz/concurrencia          | Sí                 | Resuelto            |
-| S3-03 | Recuperación no atómica del lock de operaciones            | S3 — Alto  | P1        | Voz/concurrencia          | Sí                 | Resuelto            |
-| S3-04 | Eventos pendientes al finalizar el worker                  | S3 — Alto  | P1        | Voz/cola                  | No                 | Resuelto            |
-| S3-05 | Volcado del store pisa datos posteriores                   | S3 — Alto  | P1        | Transcript/persistencia   | Sí                 | Resuelto            |
-| S3-06 | Contenido sensible en argumentos y errores de notificación | S3 — Alto  | P1        | Notificaciones/privacidad | Sí                 | Resuelto            |
-| S3-07 | Payloads completos en cola con permisos heredados          | S3 — Alto  | P1        | Voz/privacidad            | Sí                 | Resuelto            |
-| S2-01 | Inicio de subagente atribuido al agente principal          | S2 — Medio | P2        | Transcript                | No                 | Resuelto            |
-| S2-02 | Promesa de carga del store no se recupera                  | S2 — Medio | P2        | Transcript                | Sí                 | Resuelto            |
-| S2-03 | El worker silencia excepciones al salir                    | S2 — Medio | P2        | Voz/observabilidad        | No                 | Resuelto            |
-| S2-04 | Cola no garantiza FIFO entre procesos                      | S2 — Medio | P2        | Voz/concurrencia          | Sí                 | Pendiente (acotado) |
-| S2-05 | Errores de SnoreToast pueden parecer éxito                 | S2 — Medio | P2        | Notificaciones/Windows    | Sí                 | Resuelto            |
-| S2-06 | Formato de cadenas de accesos directos incorrecto          | S2 — Medio | P2        | Notificaciones/Windows    | Sí                 | Resuelto            |
-| S2-07 | Smoke previo no identifica el commit etiquetado            | S2 — Medio | P2        | Release/CI                | Sí                 | Resuelto            |
-| S1-01 | Reparación de mojibake puede dañar Unicode                 | S1 — Bajo  | P2        | Notificaciones            | No                 | Resuelto            |
-| S1-02 | Gate de vendor y metadatos de release incompletos          | S1 — Bajo  | P2        | Build/documentación       | Sí                 | Resuelto            |
+| ID    | Título                                                     | Severidad  | Prioridad | Área/plataforma           | Decisión requerida | Estado   |
+| ----- | ---------------------------------------------------------- | ---------- | --------- | ------------------------- | ------------------ | -------- |
+| S3-01 | Configuración obsoleta en el worker                        | S3 — Alto  | P1        | Voz/privacidad            | Sí                 | Resuelto |
+| S3-02 | Recuperación no atómica del lock del worker                | S3 — Alto  | P1        | Voz/concurrencia          | Sí                 | Resuelto |
+| S3-03 | Recuperación no atómica del lock de operaciones            | S3 — Alto  | P1        | Voz/concurrencia          | Sí                 | Resuelto |
+| S3-04 | Eventos pendientes al finalizar el worker                  | S3 — Alto  | P1        | Voz/cola                  | No                 | Resuelto |
+| S3-05 | Volcado del store pisa datos posteriores                   | S3 — Alto  | P1        | Transcript/persistencia   | Sí                 | Resuelto |
+| S3-06 | Contenido sensible en argumentos y errores de notificación | S3 — Alto  | P1        | Notificaciones/privacidad | Sí                 | Resuelto |
+| S3-07 | Payloads completos en cola con permisos heredados          | S3 — Alto  | P1        | Voz/privacidad            | Sí                 | Resuelto |
+| S2-01 | Inicio de subagente atribuido al agente principal          | S2 — Medio | P2        | Transcript                | No                 | Resuelto |
+| S2-02 | Promesa de carga del store no se recupera                  | S2 — Medio | P2        | Transcript                | Sí                 | Resuelto |
+| S2-03 | El worker silencia excepciones al salir                    | S2 — Medio | P2        | Voz/observabilidad        | No                 | Resuelto |
+| S2-04 | Cola no garantiza FIFO entre procesos                      | S2 — Medio | P2        | Voz/concurrencia          | Sí                 | Resuelto |
+| S2-05 | Errores de SnoreToast pueden parecer éxito                 | S2 — Medio | P2        | Notificaciones/Windows    | Sí                 | Resuelto |
+| S2-06 | Formato de cadenas de accesos directos incorrecto          | S2 — Medio | P2        | Notificaciones/Windows    | Sí                 | Resuelto |
+| S2-07 | Smoke previo no identifica el commit etiquetado            | S2 — Medio | P2        | Release/CI                | Sí                 | Resuelto |
+| S1-01 | Reparación de mojibake puede dañar Unicode                 | S1 — Bajo  | P2        | Notificaciones            | No                 | Resuelto |
+| S1-02 | Gate de vendor y metadatos de release incompletos          | S1 — Bajo  | P2        | Build/documentación       | Sí                 | Resuelto |
 
 ## Hallazgos por severidad
 
@@ -181,7 +181,7 @@ Cada corrección se aplicó sobre el árbol `0.3.0` con su prueba de regresión 
 - **S3-07**: minimización de campos persistidos a la allowlist del contrato `HookPayload`, _state dir_ `0700` y archivos `0600` en POSIX (`src/lib/state-dir.ts`, `src/voice/queue.ts` y escritores), y barrido de temporales `.tmp-*` en la poda. En Windows los permisos efectivos siguen siendo los del perfil (ACL). Tests de minimización y barrido en `tests/queue.spec.ts`; `SECURITY.md` actualizado.
 - **S2-01**: `onTurnStart` registra el turno bajo `agentOf(e)` y solo el principal completa el prompt en curso (`plugins/evolutivex-agents/src/transcript/lifecycle.ts`). Test del kit con `turn.start` de subagente en `lifecycle.test.ts`.
 - **S2-02**: una carga rechazada olvida la promesa cacheada y el siguiente intento reintenta; `pinTiming` ya no deja rechazos sin atender (`loadStore`/`pinTiming` en `timing-store.ts`). Test con `store.keys` que falla una vez en `timing-store.test.ts`.
-- **S2-04**: la afirmación de FIFO estricto se corrigió en `src/voice/queue.ts` (el orden entre procesos concurrentes en el mismo milisegundo lo desempata el PID, no la llegada exacta) y se retiró «FIFO» de `docs/ROADMAP.md`. El mecanismo no cambió: garantizar FIFO global exigiría publicación coordinada (contadores bajo lock entre procesos), decisión que queda abierta. **Pendiente acotado.**
+- **S2-04**: publicación coordinada en `src/voice/queue.ts`: `enqueuePayload` asigna una secuencia global persistida (`.seq`) y publica el archivo (temporal + rename) bajo el mismo lock (`.seq.lock`, con reclamación por renombre si queda obsoleto), de modo que el orden por nombre es el orden de publicación entre procesos. La secuencia se cura desde el máximo publicado si el contador falta o está corrupto, y la rama degradada sin lock publica igualmente en vez de perder el evento. Tests: concurrencia multiproceso con el hook real (secuencias únicas y contiguas bajo lock), orden secuencial multiproceso, contador corrupto y lock obsoleto (`tests/narrate-hook.spec.ts`, `tests/queue.spec.ts`).
 - **S2-05**: en Windows el adaptador comprueba que el ejecutable de SnoreToast existe antes de entregar y propaga ese error al callback (`src/notifications/desktop-notification-adapter.ts`). Verificación manual con copia del paquete sin el ejecutable: la CLI sale con 1 y `notification.log` registra `result=error` (antes: éxito aparente). Test unitario con la resolución inyectada en `tests/desktop-notifications.spec.ts`.
 - **S2-06**: `src/notifications/lnk-format.ts` escribe el conteo sin el terminador NUL conforme a MS-SHLLINK y lee el conteo exacto (con tolerancia de un NUL final dentro del conteo). Tests de inserción/reemplazo/lectura y fixture conforme en `tests/desktop-notifications.spec.ts`.
 - **S2-07**: el _runbook_ (`docs/RELEASING.md`) clona siempre fresco fijando `$smokeCommit`, verifica que el clon está en ese commit y, antes de pushear el tag, que solo difieren bump y changelog entre ese commit y el tag. De paso se corrigieron dos rutas muertas del _runbook_ (la ruta de `plugin.json` en el bump y tres `--plugin-dir` que apuntaban a la raíz del repo en lugar del paquete).
@@ -193,13 +193,13 @@ En la misma revisión se eliminó código duplicado o muerto y micro-defectos ev
 ## Orden de corrección recomendado
 
 1. **P1**: abordar los riesgos de privacidad y exclusión mutua de S3-01 a S3-07 antes de los cambios dependientes de la cola. Conservar los controles existentes y completar las pruebas de integración y regresión que exija cada solución. (Cumplido en la revisión posterior; ver «Resolución en la revisión posterior».)
-2. **P2**: resolver S2-01, S2-02, S2-04 a S2-07 y S1-01 a S1-02 con pruebas de regresión y validación por plataforma. S2-03 ya está resuelto; del resto, solo S2-04 quedó pendiente acotado.
+2. **P2**: resolver S2-01, S2-02, S2-04 a S2-07 y S1-01 a S1-02 con pruebas de regresión y validación por plataforma. S2-03 ya está resuelto; el resto se cerró en la revisión posterior, S2-04 incluido.
 
 ## Confirmación en CI y límites
 
 - Las pruebas anteriores al inicio de la auditoría registraron 367 pruebas generales y 42 de transcript aprobadas en Windows; no validan las intercalaciones enumeradas ni constituyen evidencia de CI remoto.
 - CI declara Linux, Windows y macOS, pero parte de los tests simula plataformas o backends (`.circleci/config.yml:121-127,178-182,236-242`, `tests/desktop-notifications.spec.ts:409-416,454-480`). No se verificaron ejecuciones remotas durante esta auditoría.
-- `npm audit --json` informó inicialmente 13 vulnerabilidades (12 moderadas y 1 crítica) en dependencias de desarrollo. En la revisión posterior, `npm audit fix` corrigió `cross-spawn` (crítico, GHSA-ghv9-86vm-4v8m y relacionadas, vía ESLint; no va bundelado en `dist/`) y `minimatch` (GHSA-g3hv-75wg-m249 y GHSA-c859-jr93-m5j4) solo con el lockfile. Queda `uuid` < 11.1.1 (GHSA-w5hq-g745-h8pq) vía `node-notifier@10`: el bundle distribuido incluye `uuid`, pero la ruta de entrega usa `v4` para el nombre del pipe; no se demostró alcanzabilidad de las rutas `v3`/`v5` con `buf`. Corregirlo exige `node-notifier@12` (cambio mayor), evaluado fuera de esta revisión.
+- `npm audit --json` informó inicialmente 13 vulnerabilidades (12 moderadas y 1 crítica) en dependencias de desarrollo. En la revisión posterior, `npm audit fix` corrigió `cross-spawn` (crítico, GHSA-ghv9-86vm-4v8m y relacionadas, vía ESLint; no va bundelado en `dist/`) y `minimatch` (GHSA-g3hv-75wg-m249 y GHSA-c859-jr93-m5j4) solo con el lockfile. Queda `uuid` < 11.1.1 (GHSA-w5hq-g745-h8pq) vía `node-notifier@10`, con decisión registrada: el bundle distribuido incluye `uuid`, pero la ruta de entrega usa `v4` para el nombre del pipe y no se demostró alcanzabilidad de las rutas `v3`/`v5` con `buf`. Actualizar a `node-notifier@12` se evaluó en la revisión posterior y se descartó por ahora: exige Node `^24.15.0` (el pin de CI es 24.13.1, bump propio pendiente), su SnoreToast 64-bit 0.9.1 no va firmado (regresión de confianza en Windows), y en macOS la 12 ignora la opción `icon` (los iconos por evento dejarían de mostrarse). Se reconsiderará junto con el bump del pin de CI.
 - Pendientes de corroboración: el caso `message.content` string no está respaldado por el contrato local, que declara un arreglo; tampoco está probado que `/clear` o `/compact` lo produzcan. La posible correlación incorrecta de varios bloques en `src/transcript/lifecycle.ts:400-409,432-458`, la terminación de procesos tras timeout y el comportamiento de shims Windows requieren experimentos antes de clasificarlos como defectos adicionales.
 - Se comprobó al menos un mecanismo o condición de cada uno de los 16 hallazgos mediante controles aislados; no todos sus impactos se reprodujeron de extremo a extremo. Las carreras de locks y salida se forzaron y no se midió su frecuencia natural; tampoco se probaron sesiones interactivas de macOS ni un escritorio Linux real. No se puede garantizar ausencia de otros defectos.
 

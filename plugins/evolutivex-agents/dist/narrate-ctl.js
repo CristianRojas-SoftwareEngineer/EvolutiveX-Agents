@@ -4388,13 +4388,15 @@ import {
 } from "node:fs";
 import { join as join8 } from "node:path";
 var MAX_AGE_MS = 60 * 60 * 1e3;
-function listPending() {
-  const dir = queueDir();
+function listPendingIn(dir) {
   try {
     return readdirSync(dir).filter((f) => f.endsWith(".json") && !f.startsWith(".tmp-")).sort();
   } catch {
     return [];
   }
+}
+function listPending() {
+  return listPendingIn(queueDir());
 }
 function listTempFiles() {
   try {

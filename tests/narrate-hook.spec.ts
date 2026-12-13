@@ -12,7 +12,7 @@
 // crea el directorio). Nunca escribe en stdout.
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -90,7 +90,7 @@ test("encola el payload anotado con la voz de /config y escribe la caché", () =
   assert.equal(res.status, 0);
 
   const queue = join(pluginStateDir(), "queue");
-  const files = readdirSync(queue);
+  const files = readdirSync(queue).filter((f) => f.endsWith(".json"));
   assert.equal(files.length, 1);
   const item = JSON.parse(readFileSync(join(queue, files[0]!), "utf8"));
   assert.deepEqual(item, {
@@ -121,6 +121,89 @@ test("con la voz apagada escribe igualmente la caché con la voz de /config", ()
     readFileSync(join(pluginStateDir(), "active-voice"), "utf8"),
     "custom\n",
   );
+});
+
+/** Lanza un hook real sin esperar; resuelve con su exit code al terminar. */
+function spawnHookAsync(sessionId: string): Promise<number | null> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [HOOK], {
+      env: hookEnv({}),
+      stdio: ["pipe", "ignore", "ignore"],
+      windowsHide: true,
+    });
+    child.on("close", (code) => resolve(code));
+    child.stdin?.end(
+      JSON.stringify({ hook_event_name: "Stop", session_id: sessionId }),
+    );
+  });
+}
+
+/**
+ * Siembra un worker «vivo» (este proceso) para que ningún hook lance uno real
+ * que drene la cola, y devuelve la ruta del directorio de cola.
+ */
+function seedLiveWorker(): string {
+  mkdirSync(pluginStateDir(), { recursive: true });
+  writeFileSync(join(pluginStateDir(), "worker.pid"), String(process.pid));
+  return join(pluginStateDir(), "queue");
+}
+
+test("multiproceso concurrente: la secuencia global asignada es única y contigua bajo lock", async () => {
+  const queue = seedLiveWorker();
+  const N = 6;
+  const codes = await Promise.all(
+    Array.from({ length: N }, (_, i) => spawnHookAsync(`mp-${i}`)),
+  );
+  assert.deepEqual(codes, Array(N).fill(0));
+
+  const files = readdirSync(queue)
+    .filter((f) => f.endsWith(".json"))
+    .sort();
+  assert.equal(files.length, N);
+  const seqs = files.map((f) => Number.parseInt(f.split("-")[0]!, 10));
+  assert.deepEqual(
+    seqs,
+    Array.from({ length: N }, (_, i) => i + 1),
+    "secuencias 1..N únicas y contiguas pese a la concurrencia entre procesos",
+  );
+  const sessions = files.map(
+    (f) =>
+      (
+        JSON.parse(readFileSync(join(queue, f), "utf8")) as {
+          payload: { session_id: string };
+        }
+      ).payload.session_id,
+  );
+  assert.deepEqual(
+    [...sessions].sort(),
+    Array.from({ length: N }, (_, i) => `mp-${i}`).sort(),
+  );
+});
+
+test("multiproceso secuencial: el orden de publicación es el orden de drenaje (FIFO)", () => {
+  const queue = seedLiveWorker();
+  const order = ["seq-a", "seq-b", "seq-c", "seq-d"];
+  for (const sessionId of order) {
+    const res = spawnSync(process.execPath, [HOOK], {
+      env: hookEnv({}),
+      input: JSON.stringify({ hook_event_name: "Stop", session_id: sessionId }),
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    assert.equal(res.status, 0);
+  }
+  const files = readdirSync(queue)
+    .filter((f) => f.endsWith(".json"))
+    .sort();
+  const sessions = files.map(
+    (f) =>
+      (
+        JSON.parse(readFileSync(join(queue, f), "utf8")) as {
+          payload: { session_id: string };
+        }
+      ).payload.session_id,
+  );
+  assert.deepEqual(sessions, order);
 });
 
 test("no escribe nada en stdout en UserPromptSubmit ni en Stop", () => {

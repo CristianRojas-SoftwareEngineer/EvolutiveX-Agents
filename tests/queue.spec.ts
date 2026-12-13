@@ -9,7 +9,13 @@
 // pruneQueue acota por tope y TTL. Usa state dir aislado en temporal.
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join } from "node:path";
 import { queueDir } from "../src/lib/state-dir.js";
 import {
@@ -203,6 +209,37 @@ test("pruneQueue barre temporales de escritura abandonados", () => {
   assert.equal(existsSync(tmp), true);
   clearQueue();
   assert.equal(existsSync(tmp), false);
+});
+
+test("la secuencia global persiste entre procesos y cura un contador corrupto", () => {
+  const f1 = enqueuePayload(
+    { session_id: "s1", hook_event_name: "Stop" },
+    "default",
+  );
+  assert.match(basename(f1), /^000000000001-/);
+  writeFileSync(join(queueDir(), ".seq"), "basura");
+  const f2 = enqueuePayload(
+    { session_id: "s2", hook_event_name: "Stop" },
+    "default",
+  );
+  assert.match(basename(f2), /^000000000002-/);
+  assert.deepEqual(listPending(), [basename(f1), basename(f2)]);
+});
+
+test("un lock de secuencia obsoleto se reclama y la publicación continúa", () => {
+  mkdirSync(join(queueDir(), ".seq.lock"), { recursive: true });
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(join(queueDir(), ".seq.lock"), old, old);
+  const f1 = enqueuePayload(
+    { session_id: "s1", hook_event_name: "Stop" },
+    "default",
+  );
+  assert.match(basename(f1), /^000000000001-/);
+  assert.equal(
+    existsSync(join(queueDir(), ".seq.lock")),
+    false,
+    "el lock reclamado se libera al publicar",
+  );
 });
 
 test("clearQueue elimina todos los archivos de la cola", () => {
