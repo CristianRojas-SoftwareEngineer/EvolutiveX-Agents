@@ -4,13 +4,14 @@
 // Copyright (c) 2026 Cristián Rojas Arredondo.
 // SPDX-License-Identifier: MPL-2.0
 
-// Traduce el perfil de sonido del catálogo al valor que acepta node-notifier por SO.
+// Traduce el perfil de sonido del catálogo al token WinRT de cada evento.
 import type { NotificationSoundProfile } from "./event-notification-profile.js";
 
 /**
- * Tokens del catálogo (paridad BurntToast) → sonido WinRT que SnoreToast entiende.
- * node-notifier (`mapToWin8`) sustituye cualquier string sin prefijo `Notification.`
- * por `Notification.Default`; por eso cada token se traduce aquí a su nombre WinRT completo.
+ * Tokens del catálogo (paridad BurntToast) → sonido WinRT completo.
+ * El adaptador retira el prefijo `Notification.` al pasar el nombre simple a
+ * toastify y sustituye cualquier nombre desconocido por `Default`; por eso
+ * cada token se traduce aquí a su nombre WinRT completo.
  * @see https://learn.microsoft.com/en-us/uwp/schemas/tiles/toastschema/element-audio
  */
 const WIN32_NOTIFICATION_SOUND: Record<string, string> = {

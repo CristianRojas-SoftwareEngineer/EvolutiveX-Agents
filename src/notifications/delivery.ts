@@ -7,9 +7,9 @@
 // Núcleo de entrega de notificaciones: único lugar donde se entrega un toast.
 // Lo usan la entrada interna `notification-deliver` (desanclada) y la CLI
 // pública; el hook y el aviso de voz llegan a él por el despachador. Este
-// módulo no importa node-notifier ni commander: el adaptador llega como
-// dependencia, de modo que el despachador puede
-// compartir la serialización sin arrastrar la entrega al bundle del hook.
+// módulo no importa el binario toastify ni commander: el adaptador llega
+// como dependencia, de modo que el despachador puede compartir la
+// serialización sin arrastrar la entrega al bundle del hook.
 import {
   appendRotatingLog,
   LOG_MAX_BYTES,
@@ -20,7 +20,10 @@ import {
   notificationLogPath,
   rotatedNotificationLogPath,
 } from "../lib/state-dir.js";
-import type { NotificationService } from "./notification-service.js";
+import {
+  isDeliveryErrorCode,
+  type NotificationService,
+} from "./notification-service.js";
 import type { NotificationPayload } from "./types.js";
 
 /** Solicitud de entrega: evento que la originó y notificación ya resuelta. */
@@ -31,7 +34,7 @@ export interface DeliveryRequest {
 
 export interface DeliveryResult {
   ok: boolean;
-  /** Mensaje del error de entrega, si lo hubo. */
+  /** Código cerrado del fallo de entrega (`DELIVERY_ERROR_CODES`), si lo hubo. */
   error?: string;
   durationMs: number;
 }
@@ -113,26 +116,13 @@ export function toOneLine(text: string): string {
 }
 
 /**
- * Retira del texto de un error cualquier fragmento del payload entregado: el
- * mensaje de un backend puede citar el toast (p. ej. notify-send en Linux) y
- * ese extracto de la sesión no debe persistir en notification.log ni salir
- * por stderr de la CLI. Reemplazo literal de cada campo con contenido.
+ * Código cerrado para registrar un fallo: solo pasa un código conocido de
+ * `DELIVERY_ERROR_CODES`; cualquier otro texto —que podría citar el payload
+ * de la sesión— colapsa a `backend_failed` y nunca llega al registro.
  */
-function scrubPayloadSecrets(
-  error: string,
-  payload: NotificationPayload,
-): string {
-  let clean = error;
-  for (const secret of [
-    payload.message,
-    payload.title,
-    payload.icon,
-    payload.appId,
-  ]) {
-    if (secret !== undefined && secret.length >= 4)
-      clean = clean.replaceAll(secret, "…");
-  }
-  return clean;
+function deliveryErrorCode(err: unknown): string {
+  const message = err instanceof Error ? err.message : "";
+  return isDeliveryErrorCode(message) ? message : "backend_failed";
 }
 
 /**
@@ -152,8 +142,7 @@ export async function deliver(
     return { ok: true, durationMs };
   } catch (err) {
     const durationMs = deps.now() - startedAt;
-    const rawError = err instanceof Error ? err.message : String(err);
-    const error = scrubPayloadSecrets(rawError, request.payload);
+    const error = deliveryErrorCode(err);
     try {
       deps.log(
         `event=${request.event} result=error durationMs=${durationMs} error="${toOneLine(error)}"`,

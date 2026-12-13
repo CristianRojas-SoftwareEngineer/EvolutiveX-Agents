@@ -4,16 +4,16 @@
 // Copyright (c) 2026 Cristián Rojas Arredondo.
 // SPDX-License-Identifier: MPL-2.0
 
-// Dependencias reales del núcleo de entrega: node-notifier y el log. Solo lo
-// importan los bundles que entregan (notification-deliver y
-// notification-cli); el hook y el worker de voz no.
-import { DesktopNotificationAdapter } from "./desktop-notification-adapter.js";
+// Dependencias reales del núcleo de entrega: el binario toastify vendorizado
+// y el log. Solo lo importan los bundles que entregan (notification-deliver
+// y notification-cli); el hook y el worker de voz no.
 import { appendNotificationLog } from "./delivery.js";
 import type { DeliveryDeps } from "./delivery.js";
+import { ToastifyNotificationAdapter } from "./toastify-notification-adapter.js";
 
 export function createDeliveryDeps(): DeliveryDeps {
   return {
-    notifier: new DesktopNotificationAdapter(),
+    notifier: new ToastifyNotificationAdapter(),
     now: () => Date.now(),
     log: appendNotificationLog,
   };

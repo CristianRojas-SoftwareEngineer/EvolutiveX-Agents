@@ -153,24 +153,27 @@ test("deliver deja una línea por entrega exitosa con evento, resultado y duraci
   assert.match(h.logs[0] ?? "", /^event=Stop result=ok durationMs=\d+$/);
 });
 
-test("deliver deja una línea con el error si la entrega falla, y nunca lanza", async () => {
+test("deliver deja una línea con el código cerrado si la entrega falla, y nunca lanza", async () => {
   const h = harness({ notifyFails: true });
   const result = await deliver(STOP, h.deps);
   assert.equal(result.ok, false);
-  assert.match(result.error ?? "", /backend caído/);
+  assert.equal(result.error, "backend_failed");
   assert.equal(h.logs.length, 1);
   const line = h.logs[0] ?? "";
-  assert.match(line, /^event=Stop result=error durationMs=\d+ error="/);
+  assert.match(
+    line,
+    /^event=Stop result=error durationMs=\d+ error="backend_failed"$/,
+  );
   assert.doesNotMatch(line, /\n/);
-  assert.match(line, /backend caído con salto/);
+  assert.doesNotMatch(line, /backend caído/);
 });
 
-test("deliver retira el contenido del payload del texto de error registrado y devuelto", async () => {
+test("deliver colapsa cualquier texto ajeno a los códigos cerrados sin registrar el payload", async () => {
   const secret = "extracto sensible de la sesión";
   const h = harness();
   h.deps.notifier = {
     notify: () => {
-      throw new Error(`notify-send: no se pudo mostrar «${secret}»`);
+      throw new Error(`backend: no se pudo mostrar «${secret}»`);
     },
   };
   const result = await deliver(
@@ -178,10 +181,19 @@ test("deliver retira el contenido del payload del texto de error registrado y de
     h.deps,
   );
   assert.equal(result.ok, false);
-  assert.doesNotMatch(result.error ?? "", /extracto sensible/);
+  assert.equal(result.error, "backend_failed");
   assert.equal(h.logs.length, 1);
   assert.doesNotMatch(h.logs[0] ?? "", /extracto sensible/);
-  assert.match(h.logs[0] ?? "", /notify-send: no se pudo mostrar/);
+  assert.match(h.logs[0] ?? "", /error="backend_failed"$/);
+
+  h.deps.notifier = {
+    notify: () => {
+      throw new Error("notifier_unavailable");
+    },
+  };
+  const coded = await deliver(STOP, h.deps);
+  assert.equal(coded.error, "notifier_unavailable");
+  assert.match(h.logs[1] ?? "", /error="notifier_unavailable"$/);
 });
 
 test("deliver no lanza aunque el log falle", async () => {

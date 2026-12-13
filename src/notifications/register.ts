@@ -387,7 +387,7 @@ export async function dispatch(
 ): Promise<number> {
   if (platform !== "win32") {
     process.stdout.write(
-      "AUMID setup is Windows-only. En macOS/Linux el branding se aplica via `appName` en node-notifier (sin registro).\n",
+      "AUMID setup is Windows-only. En macOS/Linux el branding se aplica via `appName` en toastify (sin registro).\n",
     );
     return 0;
   }

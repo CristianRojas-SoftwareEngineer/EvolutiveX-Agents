@@ -9,9 +9,6 @@
   "engine": {
     "aiVoiceInterConnector": "0.45.0"
   },
-  "overrides": {
-    "uuid": "^11.1.1"
-  },
   "scripts": {
     "build": "node build.mjs",
     "check-dist": "node build.mjs --check",
@@ -27,13 +24,11 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.0.0",
-    "@types/node-notifier": "^8.0.5",
     "commander": "^13.1.0",
     "esbuild": "^0.25.0",
     "eslint": "^10.11.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-sonarjs": "^4.2.2",
-    "node-notifier": "^10.0.1",
     "prettier": "3.9.8",
     "typescript": "^5.7.0",
     "typescript-eslint": "^8.70.0"

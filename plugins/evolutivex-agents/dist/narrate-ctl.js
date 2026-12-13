@@ -3748,7 +3748,6 @@ function removeCustomDisplayName() {
 
 // src/notifications/notifier-diagnostic.ts
 import { existsSync as existsSync5 } from "node:fs";
-import { delimiter as delimiter2, join as join8 } from "node:path";
 
 // src/notifications/event-image-paths.ts
 import { existsSync as existsSync2 } from "node:fs";
@@ -4340,7 +4339,7 @@ async function main() {
 async function dispatch(opts, platform2 = process.platform) {
   if (platform2 !== "win32") {
     process.stdout.write(
-      "AUMID setup is Windows-only. En macOS/Linux el branding se aplica via `appName` en node-notifier (sin registro).\n"
+      "AUMID setup is Windows-only. En macOS/Linux el branding se aplica via `appName` en toastify (sin registro).\n"
     );
     return 0;
   }
@@ -4366,57 +4365,55 @@ if (isEntryPoint) {
   );
 }
 
-// src/notifications/notifier-diagnostic.ts
-function defaultFindOnPath(command) {
-  for (const dir of (process.env.PATH ?? "").split(delimiter2)) {
-    if (dir === "") continue;
-    const candidate = join8(dir, command);
-    if (existsSync5(candidate)) return candidate;
-  }
-  return void 0;
+// src/notifications/toastify-binary.ts
+import { join as join8 } from "node:path";
+var TARGETS = {
+  "win32/x64": "toastify/windows-x64/toastify.exe",
+  "linux/x64": "toastify/linux-x64/toastify",
+  "linux/arm64": "toastify/linux-arm64/toastify",
+  "darwin/arm64": "toastify/macos-arm64/toastify",
+  "darwin/x64": "toastify/macos-x64/toastify"
+};
+function toastifyBinaryRelPath(platform2, arch) {
+  return TARGETS[`${platform2}/${arch}`];
 }
+function resolveToastifyBinary(pluginRoot, platform2 = process.platform, arch = process.arch) {
+  const rel = toastifyBinaryRelPath(platform2, arch);
+  if (rel === void 0) return void 0;
+  return join8(pluginRoot, "vendor", ...rel.split("/"));
+}
+
+// src/notifications/notifier-diagnostic.ts
 var defaultNotifierDiagnosticDeps = {
   pluginRoot: () => resolvePluginRoot(),
   fileExists: existsSync5,
-  findOnPath: defaultFindOnPath,
   readRegistrationState,
   arch: process.arch
 };
 async function diagnoseNotifier(platform2 = process.platform, deps = defaultNotifierDiagnosticDeps) {
-  const vendor = join8(deps.pluginRoot(), "vendor");
-  if (platform2 === "win32") {
-    const suffix = deps.arch === "x64" ? "64" : "86";
-    const snoreToast = join8(vendor, "snoreToast", `snoretoast-x${suffix}.exe`);
-    if (!deps.fileExists(snoreToast)) {
-      return { available: false, detail: `SnoreToast ausente: ${snoreToast}` };
-    }
-    let registro;
-    try {
-      registro = (await deps.readRegistrationState()).status;
-    } catch {
-      registro = "ilegible";
-    }
-    const registroVisible = { partial: "parcial", absent: "ausente" }[registro] ?? registro;
+  const binary = resolveToastifyBinary(deps.pluginRoot(), platform2, deps.arch);
+  if (binary === void 0) {
     return {
-      available: true,
-      detail: registro === "registered" ? "SnoreToast presente; registro AUMID al d\xEDa" : `SnoreToast presente; registro AUMID ${registroVisible} (ejecuta notification-register --install para repararlo)`
+      available: false,
+      detail: `toastify no disponible para ${platform2}/${deps.arch} en el paquete`
     };
   }
-  if (platform2 === "darwin") {
-    const app = join8(
-      vendor,
-      "mac.noindex",
-      "terminal-notifier.app",
-      "Contents",
-      "MacOS",
-      "terminal-notifier"
-    );
-    return deps.fileExists(app) ? { available: true, detail: "terminal-notifier.app presente" } : { available: false, detail: `terminal-notifier ausente: ${app}` };
+  if (!deps.fileExists(binary)) {
+    return { available: false, detail: `toastify ausente: ${binary}` };
   }
-  const found = deps.findOnPath("notify-send");
-  return found !== void 0 ? { available: true, detail: `notify-send en ${found}` } : {
-    available: false,
-    detail: "notify-send no est\xE1 en el PATH; instala libnotify-bin (Debian/Ubuntu) o libnotify (Fedora/Arch)"
+  if (platform2 !== "win32") {
+    return { available: true, detail: "toastify presente" };
+  }
+  let registro;
+  try {
+    registro = (await deps.readRegistrationState()).status;
+  } catch {
+    registro = "ilegible";
+  }
+  const registroVisible = { partial: "parcial", absent: "ausente" }[registro] ?? registro;
+  return {
+    available: true,
+    detail: registro === "registered" ? "toastify presente; registro AUMID al d\xEDa" : `toastify presente; registro AUMID ${registroVisible} (ejecuta notification-register --install para repararlo)`
   };
 }
 

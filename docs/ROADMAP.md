@@ -19,8 +19,6 @@ invisible cuando todo va bien y fácil de reparar cuando no.
   deriva en `warm_failed`.
 - Revisar el timeout de la ruta LLM (hoy 8 s) para que la caída a `local` sea más
   rápida cuando no hay conectividad.
-- Sustituir `node-notifier` por adaptadores propios de entrega: ver
-  [deuda técnica diferida](issues/node-notifier-replacement.md).
 
 ### Diagnóstico y control
 

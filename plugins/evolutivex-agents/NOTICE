@@ -14,14 +14,14 @@ de la MPL-2.0 con el aviso de copyright; no elimines ni alteres esos avisos
 
 ## Componentes de terceros empacados (canal de notificaciones de escritorio)
 
-- **`node-notifier`** (`10.0.1`) — Copyright © 2017 Mikael Brevik. Licencia MIT.
+- **`toastify`** (`0.5.5`, binario vendorizado en `vendor/toastify/`
+  compilado desde el commit `710440e950edd2c8006df8cd846fc9bbf2daaf48`) —
+  Copyright © Hendrik Sollich. Licencia dual MIT o Apache-2.0 (ver
+  `vendor/toastify/LICENSE-MIT` y `vendor/toastify/LICENSE-APACHE`). El
+  binario incorpora `notify-rust` y sus dependencias Rust bajo esas mismas
+  licencias permisivas.
 - **`commander`** (`13.1.0`) — Copyright © 2011 TJ Holowaychuk. Licencia MIT.
 - **`SnoreToast`** (`vendor/snoreToast/`) — Copyright © KDE / Hannah von Reth.
   Licencia GNU Lesser General Public License v3.0 (ver `vendor/snoreToast/LICENSE`).
-  Se invoca como ejecutable externo separado sin modificaciones.
-- **`notifu`** (`vendor/notifu/`) — Copyright © 2019 Solutions Paralint inc.
-  Licencia BSD de 3 cláusulas (ver `vendor/notifu/LICENSE`).
-- **`terminal-notifier`** (`vendor/mac.noindex/terminal-notifier.app/`) —
-  Copyright © 2012-2016 Eloy Durán, Julien Blanchard. Licencia MIT (ver
-  `vendor/terminal-notifier-LICENSE`). Se excluye de la redistribución el archivo
-  `Terminal.icns` (copyright de Apple).
+  Se invoca como ejecutable externo separado sin modificaciones, solo
+  para instalar el acceso directo del registro AUMID de Windows.

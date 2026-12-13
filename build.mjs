@@ -27,7 +27,9 @@ const LICENSE_FILES = ["LICENSE", "NOTICE"];
 
 /** SHA-256 hex de un archivo del árbol vendorizado. */
 async function sha256File(path) {
-  return createHash("sha256").update(await readFile(path)).digest("hex");
+  return createHash("sha256")
+    .update(await readFile(path))
+    .digest("hex");
 }
 
 /** Líneas `<hash>  <ruta>` de cada archivo de vendor/ salvo el manifiesto. */
@@ -100,9 +102,8 @@ const ENTRY_POINTS = {
 // código de entrega; y los bundles del canal de notificaciones no contienen
 // el canal de voz.
 const HOOK_FORBIDDEN = [
-  "node_modules/node-notifier/",
   "node_modules/commander/",
-  "src/notifications/desktop-notification-adapter.ts",
+  "src/notifications/toastify-notification-adapter.ts",
 ];
 const VOICE_FREE_BUNDLES = [
   "notification-hook",
@@ -158,7 +159,7 @@ const baseOptions = {
   target: "node18",
   minify: false,
   sourcemap: false,
-  // Bundle autocontenido: empaqueta commander y node-notifier dentro de dist/
+  // Bundle autocontenido: empaqueta commander dentro de dist/ (toastify es un binario externo vendorizado en vendor/)
   // e inyecta createRequire/__dirname para módulos CJS empacados en ESM.
   banner: {
     js: [

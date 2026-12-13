@@ -5,17 +5,29 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // Suite completa del canal de notificaciones de escritorio del plugin:
-// adaptador node-notifier, catálogo de perfiles, sonidos por SO, rutas de
+// adaptador toastify, catálogo de perfiles, sonidos por SO, rutas de
 // imágenes, formatters de payload, CLI, MS-SHLLINK (.lnk), registro Windows,
 // helper de registro AUMID e independencia entre canales de voz y escritorio.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import {
-  DesktopNotificationAdapter,
-  type NodeNotifierOptions,
-} from "../src/notifications/desktop-notification-adapter.js";
+  ToastifyNotificationAdapter,
+  toastifySoundName,
+  type ToastifyExecutor,
+} from "../src/notifications/toastify-notification-adapter.js";
+import {
+  resolveToastifyBinary,
+  toastifyBinaryRelPath,
+} from "../src/notifications/toastify-binary.js";
 import {
   EVENT_NOTIFICATION_PROFILES,
   NOTIFICATION_BRAND_TITLE,
@@ -26,6 +38,7 @@ import { resolveNotificationSound } from "../src/notifications/resolve-notificat
 import {
   eventIconsDirProvider,
   resolveEventImagePath,
+  resolvePluginRoot,
 } from "../src/notifications/event-image-paths.js";
 import {
   formatPermissionRequestMessage,
@@ -84,13 +97,7 @@ import {
   notificationEventKey,
   runNotificationHookFromRaw,
 } from "../src/notifications/notification-hook.js";
-import {
-  fakePlatform,
-  isolateStateDir,
-  makeTempDir,
-  removeDir,
-  withEnv,
-} from "./helpers.js";
+import { isolateStateDir, makeTempDir, removeDir, withEnv } from "./helpers.js";
 
 const baseCliOptions: CliOptions = {
   eventType: "Stop",
@@ -103,25 +110,44 @@ const baseCliOptions: CliOptions = {
   icon: undefined,
 };
 
-// --- DesktopNotificationAdapter ---
+// --- ToastifyNotificationAdapter ---
 
-test("DesktopNotificationAdapter: traduce appId→appID, silent→sound:false y propaga errores", async () => {
-  const calls: NodeNotifierOptions[] = [];
-  const adapter = new DesktopNotificationAdapter((opts, cb) => {
-    calls.push(opts);
-    cb(null);
+interface ToastifyCall {
+  binary: string;
+  args: string[];
+  stdin: string;
+}
+
+function toastifyHarness(
+  overrides: Partial<
+    ConstructorParameters<typeof ToastifyNotificationAdapter>[0]
+  > = {},
+) {
+  const calls: ToastifyCall[] = [];
+  const executor: ToastifyExecutor = async (binary, args, stdinText) => {
+    calls.push({ binary, args, stdin: stdinText });
+  };
+  const adapter = new ToastifyNotificationAdapter({
+    executor,
+    binaryPath: "/fake/toastify",
+    platform: "win32",
+    arch: "x64",
+    readRegistrationState: async () => ({ status: "registered" }),
+    ...overrides,
   });
+  return { calls, adapter };
+}
+
+test("ToastifyNotificationAdapter: cuerpo por stdin, título posicional y appId solo con registro al día", async () => {
+  const { calls, adapter } = toastifyHarness();
 
   await adapter.notify({ title: "Hola", message: "Mundo" });
   assert.equal(calls.length, 1);
-  assert.deepEqual(Object.keys(calls[0]!).sort(), [
-    "message",
-    "sound",
-    "title",
-    "wait",
-  ]);
-  assert.equal(calls[0]!.sound, false);
-  assert.equal(calls[0]!.wait, false);
+  assert.equal(calls[0]!.binary, "/fake/toastify");
+  assert.equal(calls[0]!.stdin, "Mundo");
+  assert.deepEqual(calls[0]!.args.slice(-2), ["Hola", "-"]);
+  assert.ok(!calls[0]!.args.includes("--app-id"));
+  assert.ok(!calls[0]!.args.includes("--sound-name"));
 
   await adapter.notify({
     title: "Hola",
@@ -130,9 +156,10 @@ test("DesktopNotificationAdapter: traduce appId→appID, silent→sound:false y 
     appId: "EvolutiveX.Agents",
     icon: "/ruta/icon.png",
   });
-  assert.equal(calls[1]!.appID, "EvolutiveX.Agents");
-  assert.equal(calls[1]!.icon, "/ruta/icon.png");
-  assert.equal(calls[1]!.sound, "Notification.SMS");
+  const args = calls[1]!.args;
+  assert.equal(args[args.indexOf("--app-id") + 1], "EvolutiveX.Agents");
+  assert.equal(args[args.indexOf("--image") + 1], "/ruta/icon.png");
+  assert.equal(args[args.indexOf("--sound-name") + 1], "SMS");
 
   await adapter.notify({
     title: "Hola",
@@ -140,30 +167,121 @@ test("DesktopNotificationAdapter: traduce appId→appID, silent→sound:false y 
     sound: true,
     silent: true,
   });
-  assert.equal(calls[2]!.sound, false);
+  assert.ok(!calls[2]!.args.includes("--sound-name"));
+});
 
-  const failing = new DesktopNotificationAdapter((_opts, cb) => {
-    cb(new Error("boom"));
+test("ToastifyNotificationAdapter en Windows: sin registro al día omite --app-id para no perder el toast en silencio", async () => {
+  const { calls, adapter } = toastifyHarness({
+    readRegistrationState: async () => ({ status: "partial" }),
+  });
+  await adapter.notify({
+    title: "Hola",
+    message: "Mundo",
+    appId: "EvolutiveX.Agents",
+  });
+  assert.ok(!calls[0]!.args.includes("--app-id"));
+});
+
+test("ToastifyNotificationAdapter: los errores ajenos colapsan a código cerrado sin el texto del backend", async () => {
+  const secret = "extracto sensible CANARY_BODY_9b21";
+  const failing = new ToastifyNotificationAdapter({
+    executor: async () => {
+      throw new Error(`backend roto: ${secret}`);
+    },
+    binaryPath: "/fake/toastify",
+    platform: "linux",
+    arch: "x64",
   });
   await assert.rejects(
     () => failing.notify({ title: "x", message: "y" }),
-    /boom/,
+    (err: Error) => {
+      assert.equal(err.message, "backend_failed");
+      assert.doesNotMatch(err.message, /CANARY/);
+      return true;
+    },
+  );
+
+  const coded = new ToastifyNotificationAdapter({
+    executor: async () => {
+      throw new Error("notifier_unavailable");
+    },
+    binaryPath: "/fake/toastify",
+    platform: "linux",
+    arch: "x64",
+  });
+  await assert.rejects(
+    () => coded.notify({ title: "x", message: "y" }),
+    /notifier_unavailable/,
   );
 });
 
-test("DesktopNotificationAdapter en Windows: sin SnoreToast presente rechaza en vez de parecer éxito", async () => {
-  const restore = fakePlatform("win32");
-  try {
-    const adapter = new DesktopNotificationAdapter(undefined, () => {
-      throw new Error("SnoreToast no encontrado en X");
-    });
-    await assert.rejects(
-      () => adapter.notify({ title: "x", message: "y" }),
-      /SnoreToast no encontrado/,
-    );
-  } finally {
-    restore();
-  }
+test("ToastifyNotificationAdapter: sin binario para la plataforma rechaza notifier_unavailable", async () => {
+  const adapter = new ToastifyNotificationAdapter({
+    executor: async () => {},
+    platform: "win32",
+    arch: "ia32",
+  });
+  await assert.rejects(
+    () => adapter.notify({ title: "x", message: "y" }),
+    /notifier_unavailable/,
+  );
+});
+
+test("toastifySoundName: traduce tokens WinRT y respeta el silencio", () => {
+  assert.equal(
+    toastifySoundName(
+      { title: "t", message: "m", sound: "Notification.Looping.Alarm7" },
+      "win32",
+    ),
+    "Alarm7",
+  );
+  assert.equal(
+    toastifySoundName(
+      { title: "t", message: "m", sound: "Notification.Desconocido" },
+      "win32",
+    ),
+    "Default",
+  );
+  assert.equal(
+    toastifySoundName({ title: "t", message: "m", sound: true }, "win32"),
+    "Default",
+  );
+  assert.equal(
+    toastifySoundName({ title: "t", message: "m", sound: true }, "linux"),
+    undefined,
+  );
+  assert.equal(
+    toastifySoundName({ title: "t", message: "m", sound: "Ping" }, "darwin"),
+    "Ping",
+  );
+  assert.equal(
+    toastifySoundName(
+      { title: "t", message: "m", sound: "SMS", silent: true },
+      "win32",
+    ),
+    undefined,
+  );
+});
+
+test("vendor/toastify: el binario del host existe, está en el manifiesto y responde --version", () => {
+  const rel = toastifyBinaryRelPath(process.platform, process.arch);
+  assert.ok(
+    rel,
+    `sin binario vendorizado para ${process.platform}/${process.arch}`,
+  );
+  const binary = resolveToastifyBinary(resolvePluginRoot());
+  assert.ok(binary && existsSync(binary), `falta el binario ${rel}`);
+  const manifest = readFileSync(
+    join(resolvePluginRoot(), "vendor", "SHA256SUMS"),
+    "utf8",
+  );
+  assert.ok(manifest.includes(`  ${rel}`), `el manifiesto no lista ${rel}`);
+  const res = spawnSync(binary, ["--version"], {
+    encoding: "utf8",
+    timeout: 10_000,
+  });
+  assert.equal(res.status, 0, String(res.stderr ?? ""));
+  assert.match(res.stdout, /toastify/);
 });
 
 // --- Catálogo de perfiles, sonidos e imágenes ---

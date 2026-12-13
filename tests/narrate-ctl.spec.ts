@@ -152,13 +152,12 @@ test("diagnoseNotifier comprueba en cada plataforma lo que la entrega necesita",
   const base: NotifierDiagnosticDeps = {
     pluginRoot: () => join("raiz", "plugin"),
     fileExists: () => true,
-    findOnPath: () => undefined,
     readRegistrationState: async () => ({ status: "registered" }),
     arch: "x64",
   };
   const win = await diagnoseNotifier("win32", base);
   assert.equal(win.available, true);
-  assert.match(win.detail, /registro AUMID al día/);
+  assert.match(win.detail, /toastify presente; registro AUMID al día/);
   const winPartial = await diagnoseNotifier("win32", {
     ...base,
     readRegistrationState: async () => ({ status: "partial" }),
@@ -170,7 +169,8 @@ test("diagnoseNotifier comprueba en cada plataforma lo que la entrega necesita",
     fileExists: () => false,
   });
   assert.equal(winMissing.available, false);
-  assert.match(winMissing.detail, /snoretoast-x64\.exe/);
+  assert.match(winMissing.detail, /toastify ausente/);
+  assert.match(winMissing.detail, /windows-x64/);
 
   assert.equal((await diagnoseNotifier("darwin", base)).available, true);
   const macMissing = await diagnoseNotifier("darwin", {
@@ -178,16 +178,18 @@ test("diagnoseNotifier comprueba en cada plataforma lo que la entrega necesita",
     fileExists: () => false,
   });
   assert.equal(macMissing.available, false);
-  assert.match(macMissing.detail, /terminal-notifier/);
+  assert.match(macMissing.detail, /toastify ausente/);
+  assert.match(macMissing.detail, /macos-x64/);
 
-  const linuxMissing = await diagnoseNotifier("linux", base);
-  assert.equal(linuxMissing.available, false);
-  assert.match(linuxMissing.detail, /notify-send/);
-  const linuxOk = await diagnoseNotifier("linux", {
-    ...base,
-    findOnPath: (c) => `/usr/bin/${c}`,
-  });
+  const linuxOk = await diagnoseNotifier("linux", base);
   assert.equal(linuxOk.available, true);
+  assert.match(linuxOk.detail, /toastify presente/);
+  const linuxUnsupported = await diagnoseNotifier("linux", {
+    ...base,
+    arch: "ia32",
+  });
+  assert.equal(linuxUnsupported.available, false);
+  assert.match(linuxUnsupported.detail, /no disponible/);
 });
 
 test("sin comando equivale a status", () => {
