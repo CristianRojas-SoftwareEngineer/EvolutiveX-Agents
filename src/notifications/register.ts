@@ -17,7 +17,9 @@ import {
 } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { basename, join, resolve as resolvePath } from "node:path";
+import { homedir } from "node:os";
 import { brandingDir } from "../lib/state-dir.js";
+import { NOTIFICATION_APP_ID, NOTIFICATION_DISPLAY_NAME } from "./types.js";
 import { resolvePluginRoot } from "./event-image-paths.js";
 import { readRegistry, writeRegistry, deleteRegistry } from "./registry.js";
 import type { RegistryState } from "./registry.js";
@@ -28,10 +30,10 @@ import {
   installSnoreToastShortcut,
 } from "./snoretoast-shortcut.js";
 
-// Constantes del branding. `AUMID` sigue la convención Windows
-// `[Compañía].[App]`, sin espacios, ≤ 129 caracteres.
-export const AUMID = "EvolutiveX.Agents";
-export const DISPLAY_NAME = "EvolutiveX Agents";
+// Constantes del branding: alias de la identidad única de types.ts. El AUMID
+// sigue la convención Windows `[Compañía].[App]`, sin espacios, ≤ 129 chars.
+export const AUMID = NOTIFICATION_APP_ID;
+export const DISPLAY_NAME = NOTIFICATION_DISPLAY_NAME;
 const LNK_FILENAME = "EvolutiveX-Agents.lnk";
 
 export const registryProvider = {
@@ -47,7 +49,8 @@ export const snoreToastProvider = {
 
 // Resolver la ruta del `.lnk` en el Menú Inicio del usuario.
 export function getLnkPath(): string {
-  const appData = process.env["APPDATA"] ?? "";
+  const appData =
+    process.env["APPDATA"] || join(homedir(), "AppData", "Roaming");
   return join(
     appData,
     "Microsoft",

@@ -13,7 +13,7 @@
 // tocar el árbol.
 import { build } from "esbuild";
 import { existsSync } from "node:fs";
-import { copyFile, cp, readFile, rm } from "node:fs/promises";
+import { copyFile, cp, readdir, readFile, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join, relative } from "node:path";
 
@@ -31,22 +31,31 @@ const excludedAppleIcon = join(
   "Resources",
   "Terminal.icns",
 );
-const REQUIRED_VENDOR_FILES = [
-  join("snoreToast", "snoretoast-x64.exe"),
-  join("snoreToast", "snoretoast-x86.exe"),
-  join("snoreToast", "LICENSE"),
-  join("notifu", "notifu.exe"),
-  join("notifu", "notifu64.exe"),
-  join("notifu", "LICENSE"),
-  join(
-    "mac.noindex",
-    "terminal-notifier.app",
-    "Contents",
-    "MacOS",
-    "terminal-notifier",
-  ),
-  "terminal-notifier-LICENSE",
-];
+// Ruta (con `/`) del único archivo de vendor que no se redistribuye.
+const EXCLUDED_APPLE_ICON_REL = relative(
+  vendorOutDir,
+  excludedAppleIcon,
+).replaceAll("\\", "/");
+
+/** Lista recursiva de archivos de un directorio, con rutas `/` relativas y ordenadas. */
+async function listTreeFiles(dir) {
+  const out = [];
+  async function walk(current, prefix) {
+    let entries;
+    try {
+      entries = await readdir(current, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) await walk(join(current, entry.name), rel);
+      else if (entry.isFile()) out.push(rel);
+    }
+  }
+  await walk(dir, "");
+  return out.sort();
+}
 
 const ENTRY_POINTS = {
   "narrate-hook": "src/voice/narrate-hook.ts",
@@ -181,13 +190,32 @@ if (isCheck) {
       );
     }
   }
-  const missingVendor = REQUIRED_VENDOR_FILES.filter(
-    (relPath) => !existsSync(join(vendorOutDir, relPath)),
+  // vendor/ debe ser copia exacta (conjunto de archivos y contenido) del
+  // vendor de node-notifier, menos el icono excluido: comparar solo la
+  // presencia dejaba pasar contenido alterado sin romper el gate.
+  const expectedVendor = (await listTreeFiles(vendorSrcDir)).filter(
+    (rel) => rel !== EXCLUDED_APPLE_ICON_REL,
   );
-  if (missingVendor.length > 0 || existsSync(excludedAppleIcon)) {
+  const packagedVendor = await listTreeFiles(vendorOutDir);
+  let vendorDrift =
+    !existsSync(vendorSrcDir) ||
+    JSON.stringify(expectedVendor) !== JSON.stringify(packagedVendor);
+  if (!vendorDrift) {
+    for (const rel of expectedVendor) {
+      const [source, packaged] = await Promise.all([
+        readFile(join(vendorSrcDir, rel)),
+        readFile(join(vendorOutDir, rel)),
+      ]);
+      if (!source.equals(packaged)) {
+        vendorDrift = true;
+        break;
+      }
+    }
+  }
+  if (vendorDrift) {
     drift = true;
     console.error(
-      "plugins/evolutivex-agents/vendor/ desincronizado o contiene recursos excluidos.",
+      "plugins/evolutivex-agents/vendor/ difiere de node_modules/node-notifier/vendor/. Ejecuta `npm ci` y `npm run build`.",
     );
   }
   for (const name of LICENSE_FILES) {

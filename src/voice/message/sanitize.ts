@@ -55,12 +55,3 @@ export function toPlainText(input: string): string {
 
   return t;
 }
-
-/**
- * Pipeline completo para voz: texto plano, sin truncar (fidelidad a lo probado
- * en el Orchestrator) y con el cuerpo de los bloques de código cercados
- * descartado. Devuelve "" si no queda nada utilizable.
- */
-export function sanitizeForSpeech(input: string): string {
-  return toPlainText(input);
-}

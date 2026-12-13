@@ -8,8 +8,8 @@
 // `clampHead` acota el input al LLM (conserva la cabeza) y `clampSentences`
 // acota toda locución dinámica, venga del LLM o de la degradación local
 // (oraciones completas, con dos topes: uno de selección y otro de emergencia). Ninguna función tiene efectos secundarios ni
-// depende del reloj: mismo input → mismo output. `sanitizeForSpeech` NO se toca
-// (su contrato heredado «sin truncamiento» se conserva; el corte es
+// depende del reloj: mismo input → mismo output. `toPlainText` (sanitize.ts)
+// NO se toca (su contrato «sin truncamiento» se conserva; el corte es
 // responsabilidad de quien lo necesita).
 
 /** Tope generoso del input al LLM (~4k tokens): protege timeout y cuota. */

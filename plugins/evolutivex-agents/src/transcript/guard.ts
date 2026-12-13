@@ -66,6 +66,15 @@ export function recordFailure(
 export const messageOf = (err: unknown): string =>
   err instanceof Error ? err.message : String(err);
 
+/**
+ * Publica el segundo actual del reloj de contadores en `$.state`: suscribe a
+ * las instancias que lo leen y dispara su redibujo. Único punto que escribe
+ * la clave `second` (declarada en types/index.d.ts).
+ */
+export function touchSecond($: EngineInterface, at: number): void {
+  void $.state.set({ plugin: "evolutivex-agents", key: "second" }, at);
+}
+
 // El `next` que recibe el handler, con sus rechazos marcados como "de abajo"
 // para que no cuenten como fallo propio (index.ts se lo pasa a cada handler).
 // Un Proxy conserva las propiedades de `next` (`to`, `signal`…) y su tipo.

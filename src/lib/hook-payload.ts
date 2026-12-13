@@ -31,7 +31,8 @@ export interface HookPayload {
 export function parsePayload(raw: string): HookPayload {
   try {
     const parsed = JSON.parse(raw) as unknown;
-    if (parsed && typeof parsed === "object") return parsed as HookPayload;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+      return parsed as HookPayload;
   } catch {
     // Entrada vacía o malformada.
   }

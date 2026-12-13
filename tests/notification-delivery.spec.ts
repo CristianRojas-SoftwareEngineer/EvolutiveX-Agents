@@ -64,14 +64,14 @@ test("ida y vuelta: la solicitud serializada y validada es idéntica a la origin
   }
 });
 
-test("ida y vuelta entre procesos: argv conserva el JSON byte a byte", () => {
+test("ida y vuelta entre procesos: stdin conserva el JSON byte a byte", () => {
   for (const value of TRICKY_VALUES) {
     for (const request of requestsWith(value)) {
       const json = serializeDeliveryRequest(request);
       const res = spawnSync(
         process.execPath,
-        ["-e", "process.stdout.write(process.argv[1])", json],
-        { encoding: "utf8", windowsHide: true },
+        ["-e", "process.stdin.pipe(process.stdout)"],
+        { encoding: "utf8", input: json, windowsHide: true },
       );
       assert.equal(res.status, 0);
       assert.equal(res.stdout, json, `falló con ${JSON.stringify(value)}`);
@@ -163,6 +163,25 @@ test("deliver deja una línea con el error si la entrega falla, y nunca lanza", 
   assert.match(line, /^event=Stop result=error durationMs=\d+ error="/);
   assert.doesNotMatch(line, /\n/);
   assert.match(line, /backend caído con salto/);
+});
+
+test("deliver retira el contenido del payload del texto de error registrado y devuelto", async () => {
+  const secret = "extracto sensible de la sesión";
+  const h = harness();
+  h.deps.notifier = {
+    notify: () => {
+      throw new Error(`notify-send: no se pudo mostrar «${secret}»`);
+    },
+  };
+  const result = await deliver(
+    { event: "Stop", payload: { title: "Stop", message: secret } },
+    h.deps,
+  );
+  assert.equal(result.ok, false);
+  assert.doesNotMatch(result.error ?? "", /extracto sensible/);
+  assert.equal(h.logs.length, 1);
+  assert.doesNotMatch(h.logs[0] ?? "", /extracto sensible/);
+  assert.match(h.logs[0] ?? "", /notify-send: no se pudo mostrar/);
 });
 
 test("deliver no lanza aunque el log falle", async () => {

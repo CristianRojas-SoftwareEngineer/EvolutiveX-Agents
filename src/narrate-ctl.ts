@@ -31,13 +31,13 @@
 //
 // Las operaciones `voice *` exigen la versión mínima del motor; `voice clone`,
 // `voice remove` y `presynth` se excluyen entre sí con voice-operation.lock.
-import { readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { loadConfig } from "./lib/config.js";
 import {
   notificationLogPath,
+  readWorkerPid,
   stateDir,
-  workerPidPath,
 } from "./lib/state-dir.js";
 import { isAlive, killProcessTree } from "./lib/process.js";
 import { resolveCli, runCli } from "./voice/resolve-cli.js";
@@ -578,12 +578,7 @@ async function runTeardown(rest: string[]): Promise<number> {
   clearQueue();
   console.log("cola de narración vaciada");
 
-  let owner: number;
-  try {
-    owner = Number.parseInt(readFileSync(workerPidPath(), "utf8").trim(), 10);
-  } catch {
-    owner = NaN;
-  }
+  const owner = readWorkerPid();
   if (Number.isInteger(owner) && owner > 0 && isAlive(owner)) {
     killProcessTree(owner);
     console.log(`worker detenido (pid ${owner})`);

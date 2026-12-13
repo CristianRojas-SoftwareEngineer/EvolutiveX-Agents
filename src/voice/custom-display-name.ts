@@ -19,7 +19,7 @@ export function writeCustomDisplayName(name: string): void {
   ensureStateDir();
   const path = customDisplayNamePath();
   const tmpPath = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmpPath, `${name}\n`, "utf8");
+  writeFileSync(tmpPath, `${name}\n`, { encoding: "utf8", mode: 0o600 });
   renameSync(tmpPath, path);
 }
 

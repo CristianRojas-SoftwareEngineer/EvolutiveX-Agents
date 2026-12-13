@@ -28,10 +28,14 @@ const MOJIBAKE_SIGNATURE = /[Â-ß][\x80-¿]|[à-ï][\x80-¿]{2}/;
  * Repara mojibake "UTF-8 leído como Latin-1" (p. ej. `Â¿quÃ©` → `¿qué`).
  *
  * Solo se repara si hay firma de mojibake y la re-decodificación no introduce
- * el carácter de reemplazo `U+FFFD` (señal de basura).
+ * el carácter de reemplazo `U+FFFD` (señal de basura). Si el texto mezcla
+ * caracteres fuera del rango Latin-1 (emoji, CJK…), no se recodifica nada:
+ * el mojibake genuino solo produce caracteres ≤ U+00FF, y recodificar un
+ * texto así corrompería el Unicode válido que lo acompaña.
  */
 export function repairMojibake(text: string): string {
   if (!MOJIBAKE_SIGNATURE.test(text)) return text;
+  if ([...text].some((ch) => ch.codePointAt(0)! > 0xff)) return text;
   const repaired = Buffer.from(text, "latin1").toString("utf8");
   if (repaired.includes("\uFFFD")) return text;
   return repaired;

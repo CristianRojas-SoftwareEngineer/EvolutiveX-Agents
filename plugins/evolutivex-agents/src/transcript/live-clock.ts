@@ -1,6 +1,12 @@
 import type { EngineInterface, Timer } from "claude-code";
 import { runningCalls, counters } from "./session.js";
-import { messageOf, onDisable, recordFailure, recordSuccess } from "./guard.js";
+import {
+  messageOf,
+  onDisable,
+  recordFailure,
+  recordSuccess,
+  touchSecond,
+} from "./guard.js";
 
 // Próximo tic del reloj de los contadores: `{ timer, at }` (epoch ms).
 let clock: { timer: Timer; at: number } | undefined;
@@ -50,10 +56,7 @@ export function scheduleClock($: EngineInterface): void {
       clock = undefined;
       // Un fallo del tic cuenta para el guard bajo el nombre `clock`.
       try {
-        void $.state.set(
-          { plugin: "evolutivex-agents", key: "second" },
-          Date.now(),
-        );
+        touchSecond($, Date.now());
         scheduleClock($);
         recordSuccess("clock");
       } catch (err) {

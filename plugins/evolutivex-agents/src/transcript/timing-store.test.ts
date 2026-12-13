@@ -65,6 +65,39 @@ describe("pinTiming y flush", () => {
       ]);
     },
   );
+
+  test(
+    "el volcado no pisa lo que otra sesión guardó después de la carga",
+    ENABLED,
+    async ($, on) => {
+      const today = dayKey(Date.now());
+      const store = memStore(on);
+      const clock = mock.clock(on, { now: Date.now() });
+      on("tool.call", async () => ({ result: "ok", text: "ok" }) as never);
+      await $.tool.call({
+        tool: "Bash",
+        command: "a",
+        tool_use_id: "x1",
+      } as never);
+      await clock.advance(1000); // primer volcado: el bucket queda cacheado
+      // Otra sesión (u otro proceso) escribe en el store entre volcados.
+      store.data.set(today, {
+        ...(store.data.get(today) as object),
+        ajena: { h: 2 },
+      });
+      await $.tool.call({
+        tool: "Bash",
+        command: "b",
+        tool_use_id: "x2",
+      } as never);
+      await clock.advance(1000);
+      expect(Object.keys(store.data.get(today) as object).sort()).toEqual([
+        "ajena",
+        "r:x1",
+        "r:x2",
+      ]);
+    },
+  );
 });
 
 describe("loadStore", () => {
@@ -79,6 +112,41 @@ describe("loadStore", () => {
       expect(await headerOf(ui)).toBe(
         ` 🕐 ${formatClockTime(h)} | AssistantMessage `,
       );
+    },
+  );
+
+  test(
+    "una carga fallida no se cachea: el siguiente dibujo reintenta",
+    ENABLED,
+    async ($, on) => {
+      const h = Date.now() - 3_600_000;
+      const data = new Map<string, unknown>([
+        [dayKey(h), { R9: { h, d: 1000 } }],
+      ]);
+      let keyCalls = 0;
+      on("store.keys", async () => {
+        keyCalls++;
+        if (keyCalls === 1) throw new Error("store caído");
+        return { value: [...data.keys()] };
+      });
+      on("store.get", async ($, e) => ({ value: data.get(e.key) ?? null }));
+      on("store.set", async ($, e) => {
+        data.set(e.key, e.value);
+        return { value: undefined };
+      });
+      on("store.delete", async ($, e) => {
+        data.delete(e.key);
+        return { value: undefined };
+      });
+      engineRender(on);
+      const first = await draw($, "AssistantMessage", "R9", { text: "r" });
+      expect(await headerOf(first)).toBeUndefined();
+      await first.unmount();
+      const second = await draw($, "AssistantMessage", "R9", { text: "r" });
+      expect(await headerOf(second)).toBe(
+        ` 🕐 ${formatClockTime(h)} | AssistantMessage `,
+      );
+      expect(keyCalls).toBe(2);
     },
   );
 

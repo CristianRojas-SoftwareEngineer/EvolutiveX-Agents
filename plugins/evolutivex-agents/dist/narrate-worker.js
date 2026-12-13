@@ -7,10 +7,18 @@ const __filename = __fileURLToPath(import.meta.url);
 const __dirname = __pathDirname(__filename);
 
 // src/voice/narrate-worker.ts
-import { readFileSync as readFileSync3, rmSync as rmSync4, writeFileSync as writeFileSync3 } from "node:fs";
+import {
+  readFileSync as readFileSync4,
+  renameSync as renameSync4,
+  rmSync as rmSync4,
+  statSync as statSync4,
+  writeFileSync as writeFileSync3
+} from "node:fs";
 
 // src/lib/rotating-log.ts
 import { appendFileSync, renameSync, rmSync, statSync } from "node:fs";
+var LOG_MAX_BYTES = 512 * 1024;
+var LOG_ROTATED_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1e3;
 function appendRotatingLog({ path, rotatedPath, maxBytes, rotatedMaxAgeMs }, message) {
   try {
     try {
@@ -107,30 +115,37 @@ function objectEnd(text) {
 // src/lib/state-dir.ts
 import { homedir, platform } from "node:os";
 import { join } from "node:path";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 var APP_DIR = "evolutivex-agents";
 function stateDir() {
   const home = homedir();
   switch (platform()) {
     case "win32": {
-      const base = process.env.LOCALAPPDATA ?? join(home, "AppData", "Local");
+      const base = process.env.LOCALAPPDATA || join(home, "AppData", "Local");
       return join(base, APP_DIR);
     }
     case "darwin":
       return join(home, "Library", "Application Support", APP_DIR);
     default: {
-      const base = process.env.XDG_STATE_HOME ?? join(home, ".local", "state");
+      const base = process.env.XDG_STATE_HOME || join(home, ".local", "state");
       return join(base, APP_DIR);
     }
   }
 }
 function ensureStateDir() {
   const dir = stateDir();
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 448 });
   return dir;
 }
 function workerPidPath() {
   return join(stateDir(), "worker.pid");
+}
+function readWorkerPid() {
+  try {
+    return Number.parseInt(readFileSync(workerPidPath(), "utf8").trim(), 10);
+  } catch {
+    return NaN;
+  }
 }
 function queueDir() {
   return join(stateDir(), "queue");
@@ -154,7 +169,7 @@ function voiceProblemPath() {
 // src/voice/queue.ts
 import {
   mkdirSync as mkdirSync2,
-  readFileSync,
+  readFileSync as readFileSync2,
   readdirSync,
   renameSync as renameSync2,
   rmSync as rmSync2,
@@ -177,7 +192,7 @@ function claimNext() {
     const file = join2(queueDir(), name);
     let raw;
     try {
-      raw = readFileSync(file, "utf8");
+      raw = readFileSync2(file, "utf8");
     } catch {
       raw = void 0;
     }
@@ -198,17 +213,44 @@ function parseQueueItem(raw) {
     return void 0;
   }
   if (!isRecord(parsed)) return void 0;
-  const { payload, voice } = parsed;
+  const { payload, voice, messageMode, voiceEnabled, notificationsEnabled } = parsed;
   if (!isRecord(payload) || typeof voice !== "string" || voice === "")
     return void 0;
-  return { payload, voice };
+  if (messageMode !== void 0 && messageMode !== "llm" && messageMode !== "local" || voiceEnabled !== void 0 && typeof voiceEnabled !== "boolean" || notificationsEnabled !== void 0 && typeof notificationsEnabled !== "boolean")
+    return void 0;
+  return {
+    payload,
+    voice,
+    messageMode: messageMode === "llm" ? "llm" : "local",
+    voiceEnabled: voiceEnabled !== false,
+    notificationsEnabled: notificationsEnabled !== false
+  };
 }
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+var TMP_MAX_AGE_MS = 6e4;
+function listTempFiles() {
+  try {
+    return readdirSync(queueDir()).filter((f) => f.startsWith(".tmp-"));
+  } catch {
+    return [];
+  }
+}
+function sweepTempFiles() {
+  for (const name of listTempFiles()) {
+    try {
+      const file = join2(queueDir(), name);
+      if (Date.now() - statSync2(file).mtimeMs >= TMP_MAX_AGE_MS)
+        rmSync2(file, { force: true });
+    } catch {
+    }
+  }
+}
 function pruneQueue(options) {
   const max = options.max ?? MAX_PENDING;
   const maxAgeMs = options.maxAgeMs ?? MAX_AGE_MS;
+  sweepTempFiles();
   const pending = listPending();
   const now = Date.now();
   for (const name of pending) {
@@ -234,7 +276,7 @@ function pruneQueue(options) {
 }
 function clearQueue() {
   try {
-    for (const name of listPending()) {
+    for (const name of [...listPending(), ...listTempFiles()]) {
       rmSync2(join2(queueDir(), name), { force: true });
     }
   } catch {
@@ -251,13 +293,18 @@ import { delimiter, join as join3 } from "node:path";
 
 // src/lib/process.ts
 import { spawn, spawnSync } from "node:child_process";
-function spawnDetached(cmd, args) {
+function spawnDetached(cmd, args, input) {
   const child = spawn(cmd, args, {
     detached: true,
-    stdio: "ignore",
+    stdio: input === void 0 ? "ignore" : ["pipe", "ignore", "ignore"],
     windowsHide: true
   });
   child.unref();
+  if (input !== void 0) {
+    child.stdin?.on("error", () => {
+    });
+    child.stdin?.end(input);
+  }
   return child.pid;
 }
 function isAlive(pid) {
@@ -474,9 +521,6 @@ function toPlainText(input) {
   t = t.replace(/\s+/g, " ").trim();
   return t;
 }
-function sanitizeForSpeech(input) {
-  return toPlainText(input);
-}
 
 // src/voice/message/clamp.ts
 var LLM_INPUT_MAX_CHARS = 16e3;
@@ -538,22 +582,20 @@ function isDigit(char) {
 }
 
 // src/voice/message/build-message.ts
+var PLAY_ANNOUNCEMENT_EVENTS = [
+  "Notification",
+  "UserPromptSubmit",
+  "SubagentStop",
+  "StopFailure"
+];
 async function buildMessage(payload, cfg) {
   const event = payload.hook_event_name;
-  if (event === "Notification") {
-    return { kind: "play", label: ANNOUNCEMENTS.Notification.label };
-  }
-  if (event === "UserPromptSubmit") {
-    return { kind: "play", label: ANNOUNCEMENTS.UserPromptSubmit.label };
-  }
-  if (event === "SubagentStop") {
-    return { kind: "play", label: ANNOUNCEMENTS.SubagentStop.label };
-  }
-  if (event === "StopFailure") {
-    return { kind: "play", label: ANNOUNCEMENTS.StopFailure.label };
+  const playEvent = PLAY_ANNOUNCEMENT_EVENTS.find((name) => name === event);
+  if (playEvent) {
+    return { kind: "play", label: ANNOUNCEMENTS[playEvent].label };
   }
   const raw = payload.last_assistant_message ?? "";
-  const primary = sanitizeForSpeech(raw);
+  const primary = toPlainText(raw);
   if (primary === "") {
     const fallback = event === "Stop" ? ANNOUNCEMENTS.Stop : ANNOUNCEMENTS.Default;
     return { kind: "play", label: fallback.label };
@@ -562,7 +604,7 @@ async function buildMessage(payload, cfg) {
     try {
       const input = { text: clampHead(raw) };
       const llm = (await new GeminiProvider(cfg.geminiApiKey).generate(input)).trim();
-      const clean = sanitizeForSpeech(llm);
+      const clean = toPlainText(llm);
       if (clean)
         return {
           kind: "say",
@@ -606,14 +648,17 @@ function appendNotificationLog(message) {
     {
       path: notificationLogPath(),
       rotatedPath: rotatedNotificationLogPath(),
-      maxBytes: 512 * 1024,
-      rotatedMaxAgeMs: 14 * 24 * 60 * 60 * 1e3
+      maxBytes: LOG_MAX_BYTES,
+      rotatedMaxAgeMs: LOG_ROTATED_MAX_AGE_MS
     },
     message
   );
 }
 function serializeDeliveryRequest(request) {
   return JSON.stringify(request);
+}
+function toOneLine(text) {
+  return text.replace(/\s+/g, " ").trim().slice(0, 300);
 }
 
 // src/notifications/dispatcher.ts
@@ -635,23 +680,28 @@ var DetachedNotificationDispatcher = class {
     let pid;
     let reason = "sin PID";
     try {
-      pid = this.spawn(process.execPath, [
-        deliverEntryPath(),
+      pid = this.spawn(
+        process.execPath,
+        [deliverEntryPath()],
         serializeDeliveryRequest({ event: this.event, payload })
-      ]);
+      );
     } catch (err) {
       reason = err.message;
     }
     if (pid === void 0) {
       this.log(
-        `event=${this.event} result=dispatch_failed error="${reason.replace(/\s+/g, " ").trim().slice(0, 300)}"`
+        `event=${this.event} result=dispatch_failed error="${toOneLine(reason)}"`
       );
     }
   }
 };
 
+// src/notifications/types.ts
+var NOTIFICATION_APP_ID = "EvolutiveX.Agents";
+var NOTIFICATION_DISPLAY_NAME = "EvolutiveX Agents";
+
 // src/notifications/event-notification-profile.ts
-var NOTIFICATION_BRAND_TITLE = "EvolutiveX Agents";
+var NOTIFICATION_BRAND_TITLE = NOTIFICATION_DISPLAY_NAME;
 var EVENT_NOTIFICATION_PROFILES = {
   UserPromptSubmit: {
     message: "Procesando tu solicitud...",
@@ -783,6 +833,7 @@ var STOP_FAILURE_ERROR_MAP = {
 var MOJIBAKE_SIGNATURE = /[Â-ß][\x80-¿]|[à-ï][\x80-¿]{2}/;
 function repairMojibake(text) {
   if (!MOJIBAKE_SIGNATURE.test(text)) return text;
+  if ([...text].some((ch) => ch.codePointAt(0) > 255)) return text;
   const repaired = Buffer.from(text, "latin1").toString("utf8");
   if (repaired.includes("\uFFFD")) return text;
   return repaired;
@@ -944,7 +995,7 @@ function resolveNotificationSound(profile, platform2) {
 }
 
 // src/notifications/notification-payload.ts
-var DEFAULT_APP_ID = "EvolutiveX.Agents";
+var DEFAULT_APP_ID = NOTIFICATION_APP_ID;
 var globalFallbackIconProvider = {
   get() {
     return join6(
@@ -1051,7 +1102,7 @@ function buildNotificationPayload(options, stdinPayload, platform2 = process.pla
 }
 
 // src/voice/voice-problem.ts
-import { readFileSync as readFileSync2, renameSync as renameSync3, rmSync as rmSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { readFileSync as readFileSync3, renameSync as renameSync3, rmSync as rmSync3, writeFileSync as writeFileSync2 } from "node:fs";
 var NOTIFIABLE_REASONS = [
   "voice_not_found",
   "speech_not_found",
@@ -1059,7 +1110,7 @@ var NOTIFIABLE_REASONS = [
 ];
 function readProblem() {
   try {
-    const data = JSON.parse(readFileSync2(voiceProblemPath(), "utf8"));
+    const data = JSON.parse(readFileSync3(voiceProblemPath(), "utf8"));
     if (typeof data !== "object" || data === null) return void 0;
     const { voice, reason } = data;
     if (typeof voice !== "string" || typeof reason !== "string")
@@ -1074,7 +1125,10 @@ function writeProblem(problem) {
   const path = voiceProblemPath();
   const tmpPath = `${path}.${process.pid}.tmp`;
   writeFileSync2(tmpPath, `${JSON.stringify(problem)}
-`, "utf8");
+`, {
+    encoding: "utf8",
+    mode: 384
+  });
   renameSync3(tmpPath, path);
 }
 function trackVoiceProblem(voice, outcome) {
@@ -1101,8 +1155,8 @@ function log(msg) {
     {
       path: workerLogPath(),
       rotatedPath: rotatedWorkerLogPath(),
-      maxBytes: 512 * 1024,
-      rotatedMaxAgeMs: 14 * 24 * 60 * 60 * 1e3
+      maxBytes: LOG_MAX_BYTES,
+      rotatedMaxAgeMs: LOG_ROTATED_MAX_AGE_MS
     },
     msg
   );
@@ -1157,36 +1211,58 @@ var IDLE_POLL_MS = 100;
 function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
-function acquireLock() {
-  const pidPath = workerPidPath();
+var STALE_EMPTY_PID_MS = 1e4;
+function isStaleEmptyPidFile(pidPath) {
+  try {
+    return readFileSync4(pidPath, "utf8").trim() === "" && Date.now() - statSync4(pidPath).mtimeMs > STALE_EMPTY_PID_MS;
+  } catch {
+    return false;
+  }
+}
+function createPidFile(pidPath) {
   try {
     writeFileSync3(pidPath, String(process.pid), {
       encoding: "utf8",
-      flag: "wx"
+      flag: "wx",
+      mode: 384
     });
-    return true;
   } catch {
-    try {
-      const owner = Number.parseInt(readFileSync3(pidPath, "utf8").trim(), 10);
-      if (Number.isInteger(owner) && isAlive(owner)) return false;
-      rmSync4(pidPath, { force: true });
-      writeFileSync3(pidPath, String(process.pid), {
-        encoding: "utf8",
-        flag: "wx"
-      });
-      return true;
-    } catch {
-      return false;
-    }
+    return false;
   }
+  return readWorkerPid() === process.pid;
+}
+function acquireLock() {
+  const pidPath = workerPidPath();
+  if (createPidFile(pidPath)) return true;
+  const owner = readWorkerPid();
+  if (Number.isInteger(owner) && isAlive(owner)) return false;
+  if (!Number.isInteger(owner) && !isStaleEmptyPidFile(pidPath)) return false;
+  const claimPath = `${pidPath}.reclamar-${process.pid}`;
+  try {
+    renameSync4(pidPath, claimPath);
+  } catch {
+    return false;
+  }
+  let claimed;
+  try {
+    claimed = Number.parseInt(readFileSync4(claimPath, "utf8").trim(), 10);
+  } catch {
+    claimed = NaN;
+  }
+  if (Number.isInteger(claimed) && isAlive(claimed)) {
+    try {
+      renameSync4(claimPath, pidPath);
+    } catch {
+    }
+    return false;
+  }
+  rmSync4(claimPath, { force: true });
+  return createPidFile(pidPath);
 }
 function releaseLock() {
   try {
-    const owner = Number.parseInt(
-      readFileSync3(workerPidPath(), "utf8").trim(),
-      10
-    );
-    if (owner === process.pid) rmSync4(workerPidPath(), { force: true });
+    if (readWorkerPid() === process.pid)
+      rmSync4(workerPidPath(), { force: true });
   } catch {
   }
 }
@@ -1236,12 +1312,17 @@ async function runSay(cliPath, text, voice) {
   log(`speech say sali\xF3 con c\xF3digo ${res.code}${failureDetail(reason, voice)}`);
   return { ok: false, reason };
 }
-async function narrate({ payload, voice }) {
-  const cfg = loadConfig();
-  if (!cfg.voiceEnabled) {
+async function narrate(item) {
+  const { payload, voice } = item;
+  if (!item.voiceEnabled) {
     clearQueue();
     return false;
   }
+  const cfg = {
+    ...loadConfig(),
+    messageMode: item.messageMode,
+    notificationsEnabled: item.notificationsEnabled
+  };
   const request = await buildMessage(payload, cfg);
   if (request.kind === "say" && !request.text) {
     log("mensaje vac\xEDo tras la construcci\xF3n; nada que narrar");
@@ -1278,8 +1359,13 @@ async function main() {
   ensureStateDir();
   if (!acquireLock()) return;
   try {
-    pruneQueue({ max: 64, maxAgeMs: 60 * 60 * 1e3 });
-    await drainQueue();
+    pruneQueue({});
+    for (; ; ) {
+      await drainQueue();
+      releaseLock();
+      if (listPending().length === 0) break;
+      if (!acquireLock()) break;
+    }
   } finally {
     releaseLock();
   }

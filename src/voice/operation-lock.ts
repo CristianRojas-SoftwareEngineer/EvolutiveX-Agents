@@ -8,11 +8,18 @@
 // `voice remove`, `presynth`): el directorio `voice-operation.lock` del state
 // dir, creado con `mkdir` exclusivo, con el PID del dueño en `owner`. Un PID
 // vivo o un `owner` ausente o ilegible bloquean; un PID que ya no existe se
-// retira y se reintenta una vez. El worker y los hooks nunca lo toman, así que
+// reclama renombrando el directorio (un solo proceso gana el renombre) y se
+// verifica el dueño reclamado antes de crear el propio. El worker y los hooks nunca lo toman, así que
 // la narración no espera nunca a una operación manual. Límites aceptados: un
 // PID reutilizado por otro proceso bloquea de más (lado seguro) y se resuelve
 // borrando el directorio a mano, como indica el mensaje.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { ensureStateDir, voiceOperationLockPath } from "../lib/state-dir.js";
 import { isAlive } from "../lib/process.js";
@@ -41,7 +48,10 @@ export function withVoiceOperationLock(fn: () => number): number {
   try {
     return runNested(fn);
   } finally {
-    rmSync(voiceOperationLockPath(), { recursive: true, force: true });
+    // Solo se libera lo que sigue siendo nuestro: si otro proceso reclamó y
+    // recreó el directorio, borrarlo aquí expulsaría al dueño vigente.
+    if (readOwner() === process.pid)
+      rmSync(voiceOperationLockPath(), { recursive: true, force: true });
   }
 }
 
@@ -54,13 +64,35 @@ function runNested(fn: () => number): number {
   }
 }
 
-/** Toma el bloqueo; con un dueño muerto lo retira y reintenta una vez. */
+/**
+ * Toma el bloqueo; con un dueño muerto lo reclama renombrando el directorio
+ * (atómico: un solo proceso gana el renombre), verifica el dueño reclamado y
+ * solo entonces crea el suyo. Borrar a secas permitía que dos procesos
+ * retiraran el lock del otro y ejecutaran a la vez.
+ */
 function acquire(): boolean {
   ensureStateDir();
   if (tryCreate()) return true;
   const owner = readOwner();
   if (owner === undefined || isAlive(owner)) return false;
-  rmSync(voiceOperationLockPath(), { recursive: true, force: true });
+  const lockDir = voiceOperationLockPath();
+  const claimDir = `${lockDir}.reclamar-${process.pid}`;
+  try {
+    renameSync(lockDir, claimDir);
+  } catch {
+    return false; // Otro proceso ganó el renombre o el directorio ya no está.
+  }
+  const claimed = readOwnerIn(claimDir);
+  if (claimed !== undefined && isAlive(claimed)) {
+    // El dueño cambió bajo nuestros pies: restaurar y ceder.
+    try {
+      renameSync(claimDir, lockDir);
+    } catch {
+      // Si no se puede restaurar, el nuevo dueño manda.
+    }
+    return false;
+  }
+  rmSync(claimDir, { recursive: true, force: true });
   return tryCreate();
 }
 
@@ -72,13 +104,16 @@ function acquire(): boolean {
 function tryCreate(): boolean {
   const dir = voiceOperationLockPath();
   try {
-    mkdirSync(dir);
+    mkdirSync(dir, { mode: 0o700 });
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
     throw err;
   }
   try {
-    writeFileSync(join(dir, "owner"), String(process.pid), "utf8");
+    writeFileSync(join(dir, "owner"), String(process.pid), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
   } catch (err) {
     rmSync(dir, { recursive: true, force: true });
     throw err;
@@ -86,10 +121,14 @@ function tryCreate(): boolean {
   return true;
 }
 
-/** PID del dueño, o undefined si `owner` falta o es ilegible. */
+/** PID del dueño del bloqueo vigente, o undefined si falta o es ilegible. */
 function readOwner(): number | undefined {
+  return readOwnerIn(voiceOperationLockPath());
+}
+
+function readOwnerIn(dir: string): number | undefined {
   try {
-    const raw = readFileSync(join(voiceOperationLockPath(), "owner"), "utf8");
+    const raw = readFileSync(join(dir, "owner"), "utf8");
     const pid = Number(raw.trim());
     return Number.isInteger(pid) && pid > 0 ? pid : undefined;
   } catch {

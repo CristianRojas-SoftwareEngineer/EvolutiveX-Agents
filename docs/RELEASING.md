@@ -46,7 +46,10 @@ Antes de empezar el checklist, en `main` debe estar todo en verde:
 En orden; cada paso asume el anterior.
 
 1. **Bump de versión doble**: actualizar `version` en `package.json` **y** en
-   `plugins/evolutivex-agents/.claude-plugin/plugin.json` al mismo `X.Y.Z`.
+   `plugins/evolutivex-agents/.claude-plugin/plugin.json` al mismo `X.Y.Z`, y
+   sincronizar `package-lock.json` (`npm install --package-lock-only
+--ignore-scripts`): el lockfile lleva su propia copia de la versión y un
+   bump que la omite lo deja incoherente.
 2. **Cortar la sección del changelog**: en `CHANGELOG.md`, renombrar
    `## [No publicado]` a `## [X.Y.Z] — AAAA-MM-DD` y dejar la entrada lista
    (incluidas la versión del motor contra la que se verificó, ver la sección
@@ -285,11 +288,18 @@ clon desde GitHub
 corresponde al smoke de una **release ya publicada**, no a éste.
 
 ```powershell
-if (-not (Test-Path $PLUGIN_E2E)) {
-  # Smoke previo a publicar: clon local, porque los cambios aún no están en GitHub.
-  # Para el smoke de una release ya publicada, clona en su lugar desde GitHub:
-  #   git clone https://github.com/CristianRojas-SoftwareEngineer/EvolutiveX-Agents $PLUGIN_E2E
-  git clone "$PLUGIN_DEV" $PLUGIN_E2E
+# Clon siempre fresco y fijado al commit actual del árbol de desarrollo: uno
+# previo en $PLUGIN_E2E se descarta (podría ser de otro commit, o ni siquiera
+# contener cambios aún sin commitear del origen). El commit del smoke queda
+# en $smokeCommit para contrastarlo con el tag en la Fase 3.
+$smokeCommit = (git -C $PLUGIN_DEV rev-parse HEAD).Trim()
+if (Test-Path $PLUGIN_E2E) { Remove-Item -Recurse -Force $PLUGIN_E2E }
+# Smoke previo a publicar: clon local, porque los cambios aún no están en GitHub.
+# Para el smoke de una release ya publicada, clona en su lugar desde GitHub:
+#   git clone https://github.com/CristianRojas-SoftwareEngineer/EvolutiveX-Agents $PLUGIN_E2E
+git clone "$PLUGIN_DEV" $PLUGIN_E2E
+if ((git -C $PLUGIN_E2E rev-parse HEAD).Trim() -ne $smokeCommit) {
+  throw "El clon de smoke no está en el commit $smokeCommit."
 }
 # Comprobación: el dist/ compilado existe (es lo que ejecutan los hooks).
 Test-Path "$PLUGIN_E2E\plugins\evolutivex-agents\dist\narrate-ctl.js"
@@ -317,7 +327,7 @@ Cada ítem deja el entorno en la condición indicada, dispara la narración y lo
 
 ```powershell
 # Lanzar Claude Code con el plugin del clon limpio (se abre por ítem).
-claude --plugin-dir $PLUGIN_E2E
+claude --plugin-dir "$PLUGIN_E2E\plugins\evolutivex-agents"
 ```
 
 - **(A) Las cinco superficies en modo `local` (sin claves):**
@@ -400,7 +410,7 @@ claude --plugin-dir $PLUGIN_E2E
   $env:PATH = "$copy;$env:PATH"
   ai-voice-interconnector doctor --json | ConvertFrom-Json | Select-Object -ExpandProperty failed
   # Debe listar solo install_receipt y/o path_* (nunca models_provisioned ni onnx_runtime).
-  claude --plugin-dir $PLUGIN_E2E
+  claude --plugin-dir "$PLUGIN_E2E\plugins\evolutivex-agents"
   # Comprobación: aparece el aviso de chequeos de instalación SIN bloquear la sesión y,
   # tras unos segundos, `ai-voice-interconnector daemon status --json` informa "running".
   ai-voice-interconnector daemon stop
@@ -429,7 +439,7 @@ claude --plugin-dir $PLUGIN_E2E
   aparece en su recuadro con la hora de inicio y, al pie, la duración; mientras
   corre la herramienta, su contador avanza cada segundo; ctrl+o muestra la vista
   expandida con los mismos recuadros; tras salir, `claude --plugin-dir
-$PLUGIN_E2E --resume` muestra las mismas horas y duraciones. Al terminar,
+"$PLUGIN_E2E\plugins\evolutivex-agents" --resume` muestra las mismas horas y duraciones. Al terminar,
   desactiva la opción y comprueba que el transcript vuelve a ser el nativo.
 
 - **(H) Rotación de `worker.log`:**
@@ -492,13 +502,15 @@ Confirmado el smoke test de la Fase 2, se ejecuta el [Checklist de release](#che
 Select-String -Path "$PLUGIN_DEV\package.json","$PLUGIN_DEV\README.md","$PLUGIN_DEV\docs\INTEGRATION.md","$PLUGIN_DEV\CHANGELOG.md" `
   -Pattern ($MOTOR_VERSION -replace '^v','')
 
-# 2. Bump de versión doble a X.Y.Z en package.json y plugins/evolutivex-agents/.claude-plugin/plugin.json.
-$V = Read-Host "Versión del plugin (ej. 0.2.0)"
+# 2. Bump de versión triple a X.Y.Z en package.json, el manifiesto del plugin
+#    y el lockfile (package.json manda: el lock se sincroniza desde él).
+$V = Read-Host "Versión del plugin (ej. 0.4.0)"
 (Get-Content "$PLUGIN_DEV\package.json") `
   -replace '(?<="version":\s*")[^"]+', $V | Set-Content "$PLUGIN_DEV\package.json"
-(Get-Content "$PLUGIN_DEV\.claude-plugin\plugin.json") `
-  -replace '(?<="version":\s*")[^"]+', $V | Set-Content "$PLUGIN_DEV\.claude-plugin\plugin.json"
-Select-String -Path "$PLUGIN_DEV\package.json","$PLUGIN_DEV\.claude-plugin\plugin.json" `
+npm install --package-lock-only --ignore-scripts --prefix $PLUGIN_DEV
+(Get-Content "$PLUGIN_DEV\plugins\evolutivex-agents\.claude-plugin\plugin.json") `
+  -replace '(?<="version":\s*")[^"]+', $V | Set-Content "$PLUGIN_DEV\plugins\evolutivex-agents\.claude-plugin\plugin.json"
+Select-String -Path "$PLUGIN_DEV\package.json","$PLUGIN_DEV\package-lock.json","$PLUGIN_DEV\plugins\evolutivex-agents\.claude-plugin\plugin.json" `
   -Pattern '"version"'
 
 # 3. Cortar el changelog: editar CHANGELOG.md manualmente.
@@ -523,11 +535,20 @@ Select-String -Path "$PLUGIN_DEV\README.md","$PLUGIN_DEV\docs\INTEGRATION.md" `
 #   superficies del motor que consume el plugin; en GitHub, la misma sección vive en
 #   https://github.com/CristianRojas-SoftwareEngineer/AI-Voice-InterConnector/blob/$MOTOR_VERSION/docs/CLI/CONTRACT.md#12-contratos-externos)
 
-# 6. Commit, tag y push.
+# 6. Commit, tag y push. Antes de publicar, ata el tag al smoke: entre el
+#    commit probado ($smokeCommit, Fase 2) y el del tag solo puede haber el
+#    bump de versión y el changelog; cualquier otro archivo aborta el corte.
 Push-Location $PLUGIN_DEV
 git add -A
 git commit -m "release: v$V"
 git tag "v$V"
+$tocados = git diff --name-only $smokeCommit "v$V`^{commit}"
+$permitidos = @("package.json", "package-lock.json", "plugins/evolutivex-agents/.claude-plugin/plugin.json", "CHANGELOG.md")
+$extra = @($tocados | Where-Object { $_ -notin $permitidos })
+if ($extra.Count -gt 0) {
+  throw "El tag difiere del commit del smoke en archivos no permitidos: $($extra -join ', '). Revisa antes de pushear (revierte con: git tag -d `"v$V`")."
+}
+Write-Host "Smoke ($smokeCommit) ↔ tag v$V: solo bump y changelog difieren."
 git push origin main "v$V"
 Pop-Location
 git tag --list "v$V"

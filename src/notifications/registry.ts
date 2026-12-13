@@ -138,72 +138,18 @@ export async function writeRegistry(
   iconUriPath: string,
 ): Promise<void> {
   const key = buildKey(aumid);
-  await execReg([
-    "add",
-    key,
-    "/v",
-    "DisplayName",
-    "/t",
-    "REG_SZ",
-    "/d",
-    displayName,
-    "/f",
-  ]);
-  await execReg([
-    "add",
-    key,
-    "/v",
-    "Icon",
-    "/t",
-    "REG_EXPAND_SZ",
-    "/d",
-    iconIcoPath,
-    "/f",
-  ]);
-  await execReg([
-    "add",
-    key,
-    "/v",
-    "IconUri",
-    "/t",
-    "REG_SZ",
-    "/d",
-    iconUriPath,
-    "/f",
-  ]);
-  await execReg([
-    "add",
-    key,
-    "/v",
-    "IconBackgroundColor",
-    "/t",
-    "REG_SZ",
-    "/d",
-    "0",
-    "/f",
-  ]);
-  await execReg([
-    "add",
-    key,
-    "/v",
-    "ShowInSettings",
-    "/t",
-    "REG_DWORD",
-    "/d",
-    "0",
-    "/f",
-  ]);
-  await execReg([
-    "add",
-    key,
-    "/v",
-    REG_SHORTCUT_ENGINE,
-    "/t",
-    "REG_SZ",
-    "/d",
-    "snoretoast",
-    "/f",
-  ]);
+  // [nombre del valor, tipo REG_*, dato] en el orden de escritura estable.
+  const values: Array<[string, string, string]> = [
+    ["DisplayName", "REG_SZ", displayName],
+    ["Icon", "REG_EXPAND_SZ", iconIcoPath],
+    ["IconUri", "REG_SZ", iconUriPath],
+    ["IconBackgroundColor", "REG_SZ", "0"],
+    ["ShowInSettings", "REG_DWORD", "0"],
+    [REG_SHORTCUT_ENGINE, "REG_SZ", "snoretoast"],
+  ];
+  for (const [name, type, data] of values) {
+    await execReg(["add", key, "/v", name, "/t", type, "/d", data, "/f"]);
+  }
 }
 
 /**
@@ -213,17 +159,7 @@ export async function deleteRegistry(aumid: string): Promise<void> {
   try {
     await execReg(["delete", buildKey(aumid), "/f"]);
   } catch (err) {
-    const code = (err as RegExecError).code;
-    if (
-      code === REG_NOT_FOUND_EXIT_CODE ||
-      code === String(REG_NOT_FOUND_EXIT_CODE)
-    ) {
-      return; // no-op
-    }
-    const stderr = (err as { stderr?: string }).stderr ?? "";
-    if (/unable to find/i.test(stderr)) {
-      return; // no-op
-    }
+    if (isKeyNotFound(err)) return; // no-op: la clave ya no existe
     throw err;
   }
 }

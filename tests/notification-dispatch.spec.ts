@@ -26,12 +26,12 @@ const PAYLOAD = {
   appId: "EvolutiveX.Agents",
 };
 
-test("notify lanza node con la ruta hermana notification-deliver.js y el JSON", () => {
-  const spawned: Array<{ cmd: string; args: string[] }> = [];
+test("notify lanza node con la ruta hermana y el JSON por stdin, nunca en argv", () => {
+  const spawned: Array<{ cmd: string; args: string[]; input?: string }> = [];
   const logs: string[] = [];
   const dispatcher = new DetachedNotificationDispatcher("Stop", {
-    spawn: (cmd, args) => {
-      spawned.push({ cmd, args });
+    spawn: (cmd, args, input) => {
+      spawned.push({ cmd, args, input });
       return 1234;
     },
     log: (message) => logs.push(message),
@@ -39,9 +39,14 @@ test("notify lanza node con la ruta hermana notification-deliver.js y el JSON", 
   dispatcher.notify(PAYLOAD);
   assert.equal(spawned.length, 1);
   assert.equal(spawned[0]?.cmd, process.execPath);
-  assert.equal(spawned[0]?.args.length, 2);
+  assert.equal(spawned[0]?.args.length, 1);
   assert.equal(basename(spawned[0]?.args[0] ?? ""), "notification-deliver.js");
-  assert.deepEqual(parseDeliveryRequest(spawned[0]?.args[1]), {
+  assert.doesNotMatch(
+    spawned[0]?.args.join(" ") ?? "",
+    /Respuesta lista/,
+    "el payload no viaja en argv",
+  );
+  assert.deepEqual(parseDeliveryRequest(spawned[0]?.input), {
     event: "Stop",
     payload: PAYLOAD,
   });

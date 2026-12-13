@@ -6,6 +6,7 @@
 import { describe, expect, mock, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 import type { On } from "claude-code";
+import { formatClockTime } from "./format.js";
 import {
   ENABLED,
   deferred,
@@ -319,6 +320,56 @@ describe("subagentes", () => {
       });
       expect((await spinner.find({ type: "Text" }))?.text).toMatch(
         /^🕐 .* · Working…\|null$/,
+      );
+    },
+  );
+
+  test(
+    "un turn.start de subagente no pisa la hora del turno principal",
+    ENABLED,
+    async ($, on) => {
+      setup(on);
+      const windowOf = (from: number, to: number): string[] => {
+        const out: string[] = [];
+        for (let t = from; t <= to; t++) {
+          const s = formatClockTime(t);
+          if (!out.includes(s)) out.push(s);
+        }
+        return out;
+      };
+      const mainFrom = Date.now();
+      await $.turn.start({ text: "hola", turnId: "t-main" });
+      const mainTo = Date.now();
+
+      spin(1100); // garantiza otro segundo de reloj para el subagente
+
+      const subFrom = Date.now();
+      await $.turn.start({
+        text: "sub",
+        turnId: "t-sub",
+        agentId: "a1",
+      } as never);
+      const subTo = Date.now();
+
+      const mainSpinner = await draw($, "Spinner", "sesion", {
+        word: "Working…",
+        message: null,
+      });
+      const mainText = (await mainSpinner.find({ type: "Text" }))?.text ?? "";
+      expect(windowOf(mainFrom, mainTo).some((s) => mainText.includes(s))).toBe(
+        true,
+      );
+      expect(windowOf(subFrom, subTo).some((s) => mainText.includes(s))).toBe(
+        false,
+      );
+
+      const subSpinner = await draw($, "Spinner", "a1", {
+        word: "Working…",
+        message: null,
+      });
+      const subText = (await subSpinner.find({ type: "Text" }))?.text ?? "";
+      expect(windowOf(subFrom, subTo).some((s) => subText.includes(s))).toBe(
+        true,
       );
     },
   );

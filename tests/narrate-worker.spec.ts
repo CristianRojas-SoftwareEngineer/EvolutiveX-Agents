@@ -269,6 +269,109 @@ test("worker recupera lock huérfano (PID muerto en worker.pid) y drena la cola"
   ]);
 });
 
+test("worker con worker.pid vacío reciente lo trata como ocupado y no drena", () => {
+  const dir = makeTempDir("avi-plugin-worker-empty-");
+  restoreDirs.push(dir);
+  restoreEnv = withEnv({
+    LOCALAPPDATA: dir,
+    HOME: dir,
+    XDG_STATE_HOME: dir,
+    GEMINI_API_KEY: undefined,
+  });
+  ensureStateDir();
+  writeFileSync(workerPidPath(), "", "utf8");
+  enqueuePayload(
+    {
+      session_id: "s-empty",
+      hook_event_name: "Stop",
+      last_assistant_message: "pendiente",
+    },
+    "default",
+  );
+  const res = runWorker({ ...process.env });
+  assert.equal(res.status, 0);
+  assert.equal(listPending().length, 1, "el ítem no se reclamó");
+  assert.equal(
+    existsSync(workerPidPath()),
+    true,
+    "el archivo vacío se respeta",
+  );
+});
+
+test("worker con worker.pid vacío envejecido lo reclama y drena", () => {
+  const dir = makeTempDir("avi-plugin-worker-staleempty-");
+  restoreDirs.push(dir);
+  const cliDir = makeTempDir("avi-plugin-cli-staleempty-");
+  restoreDirs.push(cliDir);
+  makeFakeCli(cliDir);
+  restoreEnv = withEnv({
+    LOCALAPPDATA: dir,
+    HOME: dir,
+    XDG_STATE_HOME: dir,
+    GEMINI_API_KEY: undefined,
+  });
+  ensureStateDir();
+  writeFileSync(workerPidPath(), "", "utf8");
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(workerPidPath(), old, old);
+  enqueuePayload(
+    {
+      session_id: "s-staleempty",
+      hook_event_name: "Stop",
+      last_assistant_message: "recuperado",
+    },
+    "default",
+  );
+  const res = runWorker({
+    ...process.env,
+    PATH: cliDir + delimiter + process.env.PATH,
+  });
+  assert.equal(res.status, 0);
+  assert.equal(listPending().length, 0, "el ítem se drenó tras reclamar");
+  assert.equal(existsSync(workerPidPath()), false);
+});
+
+test("worker respeta la instantánea del ítem: con voiceEnabled false no narra aunque su entorno lo tenga activo", () => {
+  const dir = makeTempDir("avi-plugin-worker-snapshot-");
+  restoreDirs.push(dir);
+  const cliDir = makeTempDir("avi-plugin-cli-snapshot-");
+  restoreDirs.push(cliDir);
+  makeFakeCli(cliDir);
+
+  restoreEnv = withEnv({
+    LOCALAPPDATA: dir,
+    HOME: dir,
+    XDG_STATE_HOME: dir,
+    GEMINI_API_KEY: undefined,
+  });
+
+  enqueuePayload(
+    {
+      session_id: "s-snapshot",
+      hook_event_name: "Stop",
+      last_assistant_message: "no debe narrarse",
+    },
+    "default",
+    { messageMode: "local", voiceEnabled: false, notificationsEnabled: true },
+  );
+
+  const res = runWorker({
+    ...process.env,
+    PATH: cliDir + delimiter + process.env.PATH,
+    CLAUDE_PLUGIN_OPTION_VOICEENABLED: "true",
+    CLAUDE_PLUGIN_OPTION_MESSAGEMODE: "local",
+  });
+
+  assert.equal(res.status, 0);
+  assert.equal(
+    existsSync(join(cliDir, "argv.log")),
+    false,
+    "el CLI del motor no debió invocarse",
+  );
+  assert.equal(listPending().length, 0, "la cola queda descartada");
+  assert.equal(existsSync(workerPidPath()), false, "el lock se libera");
+});
+
 test("worker respeta lock activo (PID vivo en worker.pid) y sale sin drenar", () => {
   const dir = makeTempDir("avi-plugin-worker-live-");
   restoreDirs.push(dir);

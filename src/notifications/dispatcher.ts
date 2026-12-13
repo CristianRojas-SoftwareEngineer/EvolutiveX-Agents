@@ -12,13 +12,18 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnDetached } from "../lib/process.js";
-import { appendNotificationLog, serializeDeliveryRequest } from "./delivery.js";
+import {
+  appendNotificationLog,
+  serializeDeliveryRequest,
+  toOneLine,
+} from "./delivery.js";
 import type { NotificationService } from "./notification-service.js";
 import type { NotificationPayload } from "./types.js";
 
 export type SpawnDetachedFn = (
   cmd: string,
   args: string[],
+  input?: string,
 ) => number | undefined;
 
 export interface DispatcherOptions {
@@ -52,16 +57,19 @@ export class DetachedNotificationDispatcher implements NotificationService {
     let pid: number | undefined;
     let reason = "sin PID";
     try {
-      pid = this.spawn(process.execPath, [
-        deliverEntryPath(),
+      // La solicitud viaja por stdin, nunca en argv: el payload puede llevar
+      // extractos de la sesión y argv es legible por otros procesos.
+      pid = this.spawn(
+        process.execPath,
+        [deliverEntryPath()],
         serializeDeliveryRequest({ event: this.event, payload }),
-      ]);
+      );
     } catch (err) {
       reason = (err as Error).message;
     }
     if (pid === undefined) {
       this.log(
-        `event=${this.event} result=dispatch_failed error="${reason.replace(/\s+/g, " ").trim().slice(0, 300)}"`,
+        `event=${this.event} result=dispatch_failed error="${toOneLine(reason)}"`,
       );
     }
   }

@@ -9,7 +9,7 @@
 // aviso de problemas de voz.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { NotificationPayload } from "./types.js";
+import { NOTIFICATION_APP_ID, type NotificationPayload } from "./types.js";
 import {
   getProfileForEvent,
   NOTIFICATION_BRAND_TITLE,
@@ -21,8 +21,9 @@ import {
 import { resolveHookNotificationMessage } from "./hook-payload-notification-message.js";
 import { resolveNotificationSound } from "./resolve-notification-sound.js";
 
-// Default de branding: AUMID Windows (Company.App, sin espacios, ≤ 129 chars).
-export const DEFAULT_APP_ID = "EvolutiveX.Agents";
+// Default de branding: el AUMID Windows (Company.App, sin espacios, ≤ 129
+// chars), alias de la constante única de types.ts.
+export const DEFAULT_APP_ID = NOTIFICATION_APP_ID;
 
 export const globalFallbackIconProvider = {
   get(): string {

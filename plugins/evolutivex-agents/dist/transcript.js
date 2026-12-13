@@ -48,6 +48,9 @@ function recordFailure($, name, message) {
   );
 }
 var messageOf = (err) => err instanceof Error ? err.message : String(err);
+function touchSecond($, at) {
+  void $.state.set({ plugin: "evolutivex-agents", key: "second" }, at);
+}
 function belowNext(next) {
   return new Proxy(next, {
     apply: (target, self, args) => Reflect.apply(target, self, args).catch(
@@ -165,6 +168,9 @@ function loadStore($) {
       }
     }
   })();
+  storeLoaded.catch(() => {
+    storeLoaded = void 0;
+  });
   return storeLoaded;
 }
 function entryFor(blockKey) {
@@ -187,7 +193,9 @@ function pinTiming($, blockKey, {
   } else {
     blocks.set(blockKey, { time, duration, fromEvent: true });
   }
-  if (persist) void loadStore($).then(() => markForSave($, blockKey));
+  if (persist)
+    void loadStore($).then(() => markForSave($, blockKey)).catch(() => {
+    });
 }
 function markForSave($, blockKey) {
   pendingKeys.add(blockKey);
@@ -212,8 +220,8 @@ async function flush($) {
   }
   pendingKeys.clear();
   for (const [day, entries] of byDay) {
-    const base = dayBuckets.get(day)?.data ?? await $.store.get(day) ?? {};
-    const merged = { ...base, ...entries };
+    const fresh = await $.store.get(day);
+    const merged = { ...dayBuckets.get(day)?.data, ...fresh, ...entries };
     dayBuckets.set(day, { data: merged, bytes: bucketBytes(day, merged) });
     await enforceStoreBudget($, day);
     try {
@@ -264,10 +272,7 @@ function scheduleClock($) {
     timer: $.clock.after(at - now, () => {
       clock = void 0;
       try {
-        void $.state.set(
-          { plugin: "evolutivex-agents", key: "second" },
-          Date.now()
-        );
+        touchSecond($, Date.now());
         scheduleClock($);
         recordSuccess("clock");
       } catch (err) {
@@ -318,20 +323,23 @@ function completePrompt($) {
 }
 async function onTurnStart($, e, next) {
   const now = Date.now();
-  turns.set(MAIN, { turnId: e.turnId, start: now });
-  session.pendingSubmit = void 0;
-  if (currentPrompt) {
-    currentPrompt.turnStart = now;
-    const drawn = currentPrompt.rowKey !== void 0;
-    completePrompt($);
-    if (drawn) $.ui.invalidate("ui.render");
+  const agent = agentOf(e);
+  turns.set(agent, { turnId: e.turnId, start: now });
+  if (agent === MAIN) {
+    session.pendingSubmit = void 0;
+    if (currentPrompt) {
+      currentPrompt.turnStart = now;
+      const drawn = currentPrompt.rowKey !== void 0;
+      completePrompt($);
+      if (drawn) $.ui.invalidate("ui.render");
+    }
   }
   return next(e);
 }
 async function onTurnComplete($, e, next) {
   turns.delete(agentOf(e));
   lastCall.delete(agentOf(e));
-  void $.state.set({ plugin: "evolutivex-agents", key: "second" }, Date.now());
+  touchSecond($, Date.now());
   return next(e);
 }
 var BLOCK_KINDS = /* @__PURE__ */ new Set(["text", "thinking", "tool", "input"]);
@@ -380,7 +388,7 @@ function updateVisibility($, step, b, chunk, now) {
   }
   reveal(step, b);
   lastCall.delete(step.agent);
-  void $.state.set({ plugin: "evolutivex-agents", key: "second" }, now);
+  touchSecond($, now);
 }
 function accountChunk($, step, chunk) {
   const now = Date.now();
@@ -456,7 +464,7 @@ async function onToolCall($, e, next) {
         persist: true
       });
     trackTasks(e);
-    void $.state.set({ plugin: "evolutivex-agents", key: "second" }, start);
+    touchSecond($, start);
     const out = await next(e);
     if (e.tool === "TaskCreate") {
       const id = out?.result?.task?.id ?? /^Task #(\S+)/.exec(out?.text ?? "")?.[1];
@@ -475,10 +483,7 @@ async function onToolCall($, e, next) {
       duration: Date.now() - start,
       persist: true
     });
-    void $.state.set(
-      { plugin: "evolutivex-agents", key: "second" },
-      Date.now()
-    );
+    touchSecond($, Date.now());
   }
 }
 async function onCommandRun($, e, next) {
@@ -518,7 +523,7 @@ function appendResponse($, e, text, row) {
     } : row
   );
   $.ui.invalidate("ui.render");
-  void $.state.set({ plugin: "evolutivex-agents", key: "second" }, row.time);
+  touchSecond($, row.time);
 }
 function appendCommand($, e, text, row) {
   const name = /<command-name>\/?([^<]+)<\/command-name>/.exec(text)?.[1];

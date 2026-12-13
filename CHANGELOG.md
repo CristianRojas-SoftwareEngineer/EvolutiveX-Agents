@@ -6,6 +6,23 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [No publicado]
 
+### Seguridad
+
+- La cola de narración guarda solo los campos del contrato de `HookPayload` que el plugin consume (nada más de la sesión llega al disco) y el _state dir_ se crea `0700` con archivos sensibles `0600` en POSIX; los temporales de escritura abandonados se barren en la poda. En Windows siguen mandando las ACL del perfil.
+- Cada ítem de la cola lleva una instantánea de la configuración efectiva al encolarse (`voice`, `messageMode`, `voiceEnabled`, `notificationsEnabled`): un worker lanzado antes de un cambio en `/config` ya no narra ni avisa con el modo anterior. La API key sigue sin persistirse.
+- La solicitud de entrega de un toast viaja al proceso desanclado por stdin, nunca en argv, y el texto de error de un backend se registra depurado (sin el contenido del toast) en `notification.log` y en stderr de la CLI.
+- `npm audit fix` sobre el lockfile: corregidos `cross-spawn` (crítico, vía ESLint) y `minimatch` en la cadena de desarrollo. Queda `uuid` vía `node-notifier@10` (la ruta del bundle usa `v4`; `v3`/`v5` no son alcanzables y la corrección exige la versión mayor `12`).
+
+### Corregido
+
+- El worker cierra su ventana de pérdida de eventos: tras vaciar la cola libera el lock y repone la comprobación (y re-adquiere si apareció trabajo), y la recuperación de ambos locks (worker y operaciones de voz) reclama el archivo o directorio renombrándolo —atómico— verificando al dueño reclamado, en lugar de leer-borrar-crear.
+- Transcript: un `turn.start` de subagente ya no pisa la hora de inicio del turno principal; el volcado del store relee el bucket diario antes de fusionar por clave y no pisa lo guardado por otra sesión tras la carga; una carga fallida del store no se cachea y el siguiente dibujo la reintenta.
+- En Windows, la ausencia del ejecutable de SnoreToast ya no puede registrarse como entrega exitosa: el adaptador la comprueba antes de entregar.
+- El `.lnk` de Windows sigue MS-SHLLINK al escribir y leer `IconLocation`: el conteo de la cadena excluye el terminador NUL.
+- La reparación de mojibake no recodifica texto que mezcla caracteres fuera de Latin-1 (emoji, CJK), que antes podía corromper el Unicode válido.
+- `npm run check-dist` compara `vendor/` byte a byte (conjunto de archivos y contenido) contra el `vendor` de `node-notifier`, no solo su presencia.
+- El _runbook_ de release fija el commit del smoke, contrasta el tag contra ese commit (solo bump y changelog pueden diferir), sincroniza `package-lock.json` en el bump y usa las rutas actuales del paquete (`--plugin-dir` al subdirectorio del plugin y la ruta correcta de `plugin.json`).
+
 ## [0.3.0] — 2026-12-13
 
 ### Añadido

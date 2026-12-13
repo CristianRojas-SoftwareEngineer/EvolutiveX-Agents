@@ -10,7 +10,11 @@
 // módulo no importa node-notifier ni commander: el adaptador llega como
 // dependencia (ver delivery-runtime.ts), de modo que el despachador puede
 // compartir la serialización sin arrastrar la entrega al bundle del hook.
-import { appendRotatingLog } from "../lib/rotating-log.js";
+import {
+  appendRotatingLog,
+  LOG_MAX_BYTES,
+  LOG_ROTATED_MAX_AGE_MS,
+} from "../lib/rotating-log.js";
 import {
   ensureStateDir,
   notificationLogPath,
@@ -50,14 +54,14 @@ export function appendNotificationLog(message: string): void {
     {
       path: notificationLogPath(),
       rotatedPath: rotatedNotificationLogPath(),
-      maxBytes: 512 * 1024,
-      rotatedMaxAgeMs: 14 * 24 * 60 * 60 * 1000,
+      maxBytes: LOG_MAX_BYTES,
+      rotatedMaxAgeMs: LOG_ROTATED_MAX_AGE_MS,
     },
     message,
   );
 }
 
-/** Serializa la solicitud como un único argumento JSON. */
+/** Serializa la solicitud como un único texto JSON (viaja por stdin). */
 export function serializeDeliveryRequest(request: DeliveryRequest): string {
   return JSON.stringify(request);
 }
@@ -76,7 +80,7 @@ export function parseDeliveryRequest(
   if (typeof json !== "string") return undefined;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(json);
+    parsed = JSON.parse(json.replace(/^\uFEFF/, ""));
   } catch {
     return undefined;
   }
@@ -104,8 +108,31 @@ export function parseDeliveryRequest(
 }
 
 /** Una sola línea: sin saltos de línea y acotada. */
-function oneLine(text: string): string {
+export function toOneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim().slice(0, 300);
+}
+
+/**
+ * Retira del texto de un error cualquier fragmento del payload entregado: el
+ * mensaje de un backend puede citar el toast (p. ej. notify-send en Linux) y
+ * ese extracto de la sesión no debe persistir en notification.log ni salir
+ * por stderr de la CLI. Reemplazo literal de cada campo con contenido.
+ */
+function scrubPayloadSecrets(
+  error: string,
+  payload: NotificationPayload,
+): string {
+  let clean = error;
+  for (const secret of [
+    payload.message,
+    payload.title,
+    payload.icon,
+    payload.appId,
+  ]) {
+    if (secret !== undefined && secret.length >= 4)
+      clean = clean.replaceAll(secret, "…");
+  }
+  return clean;
 }
 
 /**
@@ -125,10 +152,11 @@ export async function deliver(
     return { ok: true, durationMs };
   } catch (err) {
     const durationMs = deps.now() - startedAt;
-    const error = err instanceof Error ? err.message : String(err);
+    const rawError = err instanceof Error ? err.message : String(err);
+    const error = scrubPayloadSecrets(rawError, request.payload);
     try {
       deps.log(
-        `event=${request.event} result=error durationMs=${durationMs} error="${oneLine(error)}"`,
+        `event=${request.event} result=error durationMs=${durationMs} error="${toOneLine(error)}"`,
       );
     } catch {
       // El log nunca debe impedir devolver el resultado.

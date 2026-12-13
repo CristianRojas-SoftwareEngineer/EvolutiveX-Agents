@@ -11,11 +11,10 @@
 // invocaciones al motor ni espera. Sirve a los cinco hooks que narran (Stop, SubagentStop, StopFailure,
 // UserPromptSubmit, Notification); el worker distingue el evento por
 // hook_event_name.
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { loadConfig } from "../lib/config.js";
-import { workerPidPath } from "../lib/state-dir.js";
+import { readWorkerPid } from "../lib/state-dir.js";
 import { clearQueue, enqueuePayload } from "./queue.js";
 import { isAlive, spawnDetached } from "../lib/process.js";
 import { writeActiveVoice } from "./active-voice.js";
@@ -38,24 +37,21 @@ async function main(): Promise<void> {
 
   const payload = parsePayload(raw);
 
-  // Encolar el payload con la voz vigente (traspaso launcher → worker).
-  enqueuePayload(payload, cfg.voice);
+  // Encolar el payload con la configuración vigente (traspaso launcher →
+  // worker): el worker puede seguir vivo cuando cambien /config, y este
+  // ítem debe narrarse con los valores de su momento.
+  enqueuePayload(payload, cfg.voice, {
+    messageMode: cfg.messageMode,
+    voiceEnabled: cfg.voiceEnabled,
+    notificationsEnabled: cfg.notificationsEnabled,
+  });
 
   // Lanzar el worker desanclado solo si no hay uno vivo drenando la cola.
-  const owner = readOwnerPid();
+  const owner = readWorkerPid();
   if (!Number.isInteger(owner) || !isAlive(owner)) {
     const here = dirname(fileURLToPath(import.meta.url));
     const worker = join(here, "narrate-worker.js");
     spawnDetached(process.execPath, [worker]);
-  }
-}
-
-/** Lee el PID dueño actual de la plaza, o NaN si no hay archivo. */
-function readOwnerPid(): number {
-  try {
-    return Number.parseInt(readFileSync(workerPidPath(), "utf8").trim(), 10);
-  } catch {
-    return NaN;
   }
 }
 

@@ -26,13 +26,21 @@ import {
   ANNOUNCEMENTS,
   type NarrationRequest,
 } from "./static-announcements.js";
-import { sanitizeForSpeech } from "./sanitize.js";
+import { toPlainText } from "./sanitize.js";
 import {
   clampHead,
   clampSentences,
   SPEECH_MAX_CHARS,
   SPEECH_MAX_SENTENCES,
 } from "./clamp.js";
+
+// Eventos cuyo aviso es siempre el anuncio fijo del catálogo, sin síntesis.
+const PLAY_ANNOUNCEMENT_EVENTS = [
+  "Notification",
+  "UserPromptSubmit",
+  "SubagentStop",
+  "StopFailure",
+] as const;
 
 /** Punto de entrada del subsistema. Devuelve la petición de narración para el worker. */
 export async function buildMessage(
@@ -42,22 +50,14 @@ export async function buildMessage(
   const event = payload.hook_event_name;
 
   // Eventos con anuncio fijo pre-sintetizado: sin LLM ni síntesis por evento.
-  if (event === "Notification") {
-    return { kind: "play", label: ANNOUNCEMENTS.Notification.label };
-  }
-  if (event === "UserPromptSubmit") {
-    return { kind: "play", label: ANNOUNCEMENTS.UserPromptSubmit.label };
-  }
-  if (event === "SubagentStop") {
-    return { kind: "play", label: ANNOUNCEMENTS.SubagentStop.label };
-  }
-  if (event === "StopFailure") {
-    return { kind: "play", label: ANNOUNCEMENTS.StopFailure.label };
+  const playEvent = PLAY_ANNOUNCEMENT_EVENTS.find((name) => name === event);
+  if (playEvent) {
+    return { kind: "play", label: ANNOUNCEMENTS[playEvent].label };
   }
 
   // Ruta Stop (y default para evento desconocido/ausente): única ruta dinámica.
   const raw = payload.last_assistant_message ?? "";
-  const primary = sanitizeForSpeech(raw);
+  const primary = toPlainText(raw);
 
   // Umbral: sin material narrable no se invoca el LLM. Una respuesta sin prosa
   // —porque solo contenía bloques de código cercados, que el saneo descarta— cae
@@ -75,7 +75,7 @@ export async function buildMessage(
       const llm = (
         await new GeminiProvider(cfg.geminiApiKey).generate(input)
       ).trim();
-      const clean = sanitizeForSpeech(llm);
+      const clean = toPlainText(llm);
       if (clean)
         return {
           kind: "say",

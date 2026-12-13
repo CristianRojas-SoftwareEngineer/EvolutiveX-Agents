@@ -13,6 +13,7 @@
 // (`appId` camelCase) sin acoplar el dominio al quirk de `node-notifier`.
 import notifier from "node-notifier";
 import type { NotificationService } from "./notification-service.js";
+import { getSnoreToastPath } from "./snoretoast-shortcut.js";
 import type { NotificationPayload } from "./types.js";
 
 export interface NodeNotifierOptions {
@@ -33,10 +34,25 @@ export type NotifyFn = (
 export class DesktopNotificationAdapter implements NotificationService {
   private readonly notifyFn: NotifyFn;
 
-  constructor(notifyFn?: NotifyFn) {
+  constructor(
+    notifyFn?: NotifyFn,
+    resolveSnoreToastPath: () => string = getSnoreToastPath,
+  ) {
     this.notifyFn =
       notifyFn ??
       ((options, cb) => {
+        // node-notifier (WindowsToaster) devuelve error=null al callback si
+        // el ejecutable de SnoreToast no existe o no puede iniciarse: sin
+        // esta comprobación previa, ese fallo se registraría como entrega
+        // exitosa. En Windows no se entrega nada sin el binario presente.
+        if (process.platform === "win32") {
+          try {
+            resolveSnoreToastPath();
+          } catch (err) {
+            cb(err as Error);
+            return;
+          }
+        }
         notifier.notify(options, (err) => cb(err ?? null));
       });
   }

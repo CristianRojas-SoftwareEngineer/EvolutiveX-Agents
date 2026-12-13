@@ -10,6 +10,12 @@
 // `rotatedMaxAgeMs` sin modificarse: como máximo dos archivos en disco.
 import { appendFileSync, renameSync, rmSync, statSync } from "node:fs";
 
+/** Tope por archivo de los logs del plugin (`worker.log`, `notification.log`). */
+export const LOG_MAX_BYTES = 512 * 1024;
+
+/** Caducidad de la generación rotada: 14 días (total acotado: 2 archivos). */
+export const LOG_ROTATED_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+
 export interface RotatingLogOptions {
   path: string;
   rotatedPath: string;

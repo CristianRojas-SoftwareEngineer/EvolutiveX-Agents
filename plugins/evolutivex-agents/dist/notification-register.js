@@ -3358,6 +3358,7 @@ import {
 } from "node:fs";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { basename, join as join4, resolve as resolvePath2 } from "node:path";
+import { homedir as homedir2 } from "node:os";
 
 // src/lib/state-dir.ts
 import { homedir, platform } from "node:os";
@@ -3367,13 +3368,13 @@ function stateDir() {
   const home = homedir();
   switch (platform()) {
     case "win32": {
-      const base = process.env.LOCALAPPDATA ?? join(home, "AppData", "Local");
+      const base = process.env.LOCALAPPDATA || join(home, "AppData", "Local");
       return join(base, APP_DIR);
     }
     case "darwin":
       return join(home, "Library", "Application Support", APP_DIR);
     default: {
-      const base = process.env.XDG_STATE_HOME ?? join(home, ".local", "state");
+      const base = process.env.XDG_STATE_HOME || join(home, ".local", "state");
       return join(base, APP_DIR);
     }
   }
@@ -3381,6 +3382,10 @@ function stateDir() {
 function brandingDir() {
   return join(stateDir(), "branding");
 }
+
+// src/notifications/types.ts
+var NOTIFICATION_APP_ID = "EvolutiveX.Agents";
+var NOTIFICATION_DISPLAY_NAME = "EvolutiveX Agents";
 
 // src/notifications/event-image-paths.ts
 import { existsSync } from "node:fs";
@@ -3468,85 +3473,23 @@ function isKeyNotFound(err) {
 }
 async function writeRegistry(aumid, displayName, iconIcoPath, iconUriPath) {
   const key = buildKey(aumid);
-  await execReg([
-    "add",
-    key,
-    "/v",
-    "DisplayName",
-    "/t",
-    "REG_SZ",
-    "/d",
-    displayName,
-    "/f"
-  ]);
-  await execReg([
-    "add",
-    key,
-    "/v",
-    "Icon",
-    "/t",
-    "REG_EXPAND_SZ",
-    "/d",
-    iconIcoPath,
-    "/f"
-  ]);
-  await execReg([
-    "add",
-    key,
-    "/v",
-    "IconUri",
-    "/t",
-    "REG_SZ",
-    "/d",
-    iconUriPath,
-    "/f"
-  ]);
-  await execReg([
-    "add",
-    key,
-    "/v",
-    "IconBackgroundColor",
-    "/t",
-    "REG_SZ",
-    "/d",
-    "0",
-    "/f"
-  ]);
-  await execReg([
-    "add",
-    key,
-    "/v",
-    "ShowInSettings",
-    "/t",
-    "REG_DWORD",
-    "/d",
-    "0",
-    "/f"
-  ]);
-  await execReg([
-    "add",
-    key,
-    "/v",
-    REG_SHORTCUT_ENGINE,
-    "/t",
-    "REG_SZ",
-    "/d",
-    "snoretoast",
-    "/f"
-  ]);
+  const values = [
+    ["DisplayName", "REG_SZ", displayName],
+    ["Icon", "REG_EXPAND_SZ", iconIcoPath],
+    ["IconUri", "REG_SZ", iconUriPath],
+    ["IconBackgroundColor", "REG_SZ", "0"],
+    ["ShowInSettings", "REG_DWORD", "0"],
+    [REG_SHORTCUT_ENGINE, "REG_SZ", "snoretoast"]
+  ];
+  for (const [name, type, data] of values) {
+    await execReg(["add", key, "/v", name, "/t", type, "/d", data, "/f"]);
+  }
 }
 async function deleteRegistry(aumid) {
   try {
     await execReg(["delete", buildKey(aumid), "/f"]);
   } catch (err) {
-    const code = err.code;
-    if (code === REG_NOT_FOUND_EXIT_CODE || code === String(REG_NOT_FOUND_EXIT_CODE)) {
-      return;
-    }
-    const stderr = err.stderr ?? "";
-    if (/unable to find/i.test(stderr)) {
-      return;
-    }
+    if (isKeyNotFound(err)) return;
     throw err;
   }
 }
@@ -3571,20 +3514,10 @@ var LINK_CLSID_BYTES = Buffer.from([
   0,
   70
 ]);
-function encodeUtf16Le(s) {
-  const buf = Buffer.alloc(s.length * 2);
-  for (let i = 0; i < s.length; i++) {
-    buf.writeUInt16LE(s.charCodeAt(i), i * 2);
-  }
-  return buf;
-}
 function buildCountedUnicodeString(s) {
-  const count = s.length + 1;
   const countBuf = Buffer.alloc(2);
-  countBuf.writeUInt16LE(count, 0);
-  const strBuf = encodeUtf16Le(s);
-  const nullBuf = Buffer.from([0, 0]);
-  return Buffer.concat([countBuf, strBuf, nullBuf]);
+  countBuf.writeUInt16LE(s.length, 0);
+  return Buffer.concat([countBuf, Buffer.from(s, "utf16le")]);
 }
 function parseLinkFlags(lnk) {
   return lnk.readUInt32LE(20);
@@ -3612,14 +3545,9 @@ function readCountedString(lnk, offset, isUnicode) {
   if (offset + 2 + bytes > lnk.length) {
     throw new Error("StringData truncado");
   }
-  let value = "";
-  if (isUnicode) {
-    for (let i = 0; i < count - 1; i++) {
-      value += String.fromCharCode(lnk.readUInt16LE(offset + 2 + i * 2));
-    }
-  } else {
-    value = lnk.toString("latin1", offset + 2, offset + 2 + count - 1);
-  }
+  const start = offset + 2;
+  let value = isUnicode ? lnk.toString("utf16le", start, start + count * 2) : lnk.toString("latin1", start, start + count);
+  if (value.endsWith("\0")) value = value.slice(0, -1);
   return { value, nextOffset: offset + 2 + bytes };
 }
 function skipCountedString(lnk, offset, isUnicode) {
@@ -3753,8 +3681,8 @@ async function installSnoreToastShortcut(lnkFileName, targetExe, aumid, lnkAbsol
 }
 
 // src/notifications/register.ts
-var AUMID = "EvolutiveX.Agents";
-var DISPLAY_NAME = "EvolutiveX Agents";
+var AUMID = NOTIFICATION_APP_ID;
+var DISPLAY_NAME = NOTIFICATION_DISPLAY_NAME;
 var LNK_FILENAME = "EvolutiveX-Agents.lnk";
 var registryProvider = {
   readRegistry,
@@ -3766,7 +3694,7 @@ var snoreToastProvider = {
   installSnoreToastShortcut
 };
 function getLnkPath() {
-  const appData = process.env["APPDATA"] ?? "";
+  const appData = process.env["APPDATA"] || join4(homedir2(), "AppData", "Roaming");
   return join4(
     appData,
     "Microsoft",

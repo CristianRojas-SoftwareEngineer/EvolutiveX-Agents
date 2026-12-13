@@ -5,8 +5,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // Catálogo de perfiles por evento: copy, imagen de cuerpo y sonido por plataforma.
+import { NOTIFICATION_DISPLAY_NAME } from "./types.js";
 
-export const NOTIFICATION_BRAND_TITLE = "EvolutiveX Agents";
+export const NOTIFICATION_BRAND_TITLE = NOTIFICATION_DISPLAY_NAME;
 
 export type SoundSemanticLevel =
   "neutral" | "message" | "activity" | "attention" | "alarm";

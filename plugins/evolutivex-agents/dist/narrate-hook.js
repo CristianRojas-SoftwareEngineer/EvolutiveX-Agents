@@ -7,7 +7,6 @@ const __filename = __fileURLToPath(import.meta.url);
 const __dirname = __pathDirname(__filename);
 
 // src/voice/narrate-hook.ts
-import { readFileSync as readFileSync3 } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join as join3 } from "node:path";
 
@@ -53,30 +52,37 @@ function emptyToUndef(v) {
 // src/lib/state-dir.ts
 import { homedir, platform } from "node:os";
 import { join } from "node:path";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 var APP_DIR = "evolutivex-agents";
 function stateDir() {
   const home = homedir();
   switch (platform()) {
     case "win32": {
-      const base = process.env.LOCALAPPDATA ?? join(home, "AppData", "Local");
+      const base = process.env.LOCALAPPDATA || join(home, "AppData", "Local");
       return join(base, APP_DIR);
     }
     case "darwin":
       return join(home, "Library", "Application Support", APP_DIR);
     default: {
-      const base = process.env.XDG_STATE_HOME ?? join(home, ".local", "state");
+      const base = process.env.XDG_STATE_HOME || join(home, ".local", "state");
       return join(base, APP_DIR);
     }
   }
 }
 function ensureStateDir() {
   const dir = stateDir();
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 448 });
   return dir;
 }
 function workerPidPath() {
   return join(stateDir(), "worker.pid");
+}
+function readWorkerPid() {
+  try {
+    return Number.parseInt(readFileSync(workerPidPath(), "utf8").trim(), 10);
+  } catch {
+    return NaN;
+  }
 }
 function queueDir() {
   return join(stateDir(), "queue");
@@ -88,7 +94,7 @@ function activeVoicePath() {
 // src/voice/queue.ts
 import {
   mkdirSync as mkdirSync2,
-  readFileSync,
+  readFileSync as readFileSync2,
   readdirSync,
   renameSync,
   rmSync,
@@ -96,6 +102,32 @@ import {
   writeFileSync
 } from "node:fs";
 import { join as join2 } from "node:path";
+var DEFAULT_SNAPSHOT = {
+  messageMode: "local",
+  voiceEnabled: true,
+  notificationsEnabled: true
+};
+var PAYLOAD_FIELDS = [
+  "session_id",
+  "cwd",
+  "hook_event_name",
+  "transcript_path",
+  "last_assistant_message",
+  "message",
+  "prompt",
+  "tool_name",
+  "tool_input",
+  "error",
+  "task_subject"
+];
+function minimalPayload(payload) {
+  const clean = {};
+  for (const field of PAYLOAD_FIELDS) {
+    const value = payload[field];
+    if (value !== void 0) clean[field] = value;
+  }
+  return clean;
+}
 var MAX_AGE_MS = 60 * 60 * 1e3;
 var lastTimeMs = 0;
 var seq = 0;
@@ -117,15 +149,24 @@ function nextQueueFileName() {
   const rand = Math.random().toString(36).slice(2, 10).padEnd(8, "0");
   return `${ts}-${step}-${pid}-${rand}.json`;
 }
-function enqueuePayload(payload, voice) {
+function enqueuePayload(payload, voice, snapshot = DEFAULT_SNAPSHOT) {
   ensureStateDir();
   const dir = queueDir();
-  mkdirSync2(dir, { recursive: true });
+  mkdirSync2(dir, { recursive: true, mode: 448 });
   const name = nextQueueFileName();
   const finalPath = join2(dir, name);
   const tmpPath = join2(dir, `.tmp-${name}`);
-  const item = { payload, voice };
-  writeFileSync(tmpPath, JSON.stringify(item), "utf8");
+  const item = {
+    payload: minimalPayload(payload),
+    voice,
+    messageMode: snapshot.messageMode,
+    voiceEnabled: snapshot.voiceEnabled,
+    notificationsEnabled: snapshot.notificationsEnabled
+  };
+  writeFileSync(tmpPath, JSON.stringify(item), {
+    encoding: "utf8",
+    mode: 384
+  });
   renameSync(tmpPath, finalPath);
   return finalPath;
 }
@@ -137,9 +178,16 @@ function listPending() {
     return [];
   }
 }
+function listTempFiles() {
+  try {
+    return readdirSync(queueDir()).filter((f) => f.startsWith(".tmp-"));
+  } catch {
+    return [];
+  }
+}
 function clearQueue() {
   try {
-    for (const name of listPending()) {
+    for (const name of [...listPending(), ...listTempFiles()]) {
       rmSync(join2(queueDir(), name), { force: true });
     }
   } catch {
@@ -148,13 +196,18 @@ function clearQueue() {
 
 // src/lib/process.ts
 import { spawn, spawnSync } from "node:child_process";
-function spawnDetached(cmd, args) {
+function spawnDetached(cmd, args, input) {
   const child = spawn(cmd, args, {
     detached: true,
-    stdio: "ignore",
+    stdio: input === void 0 ? "ignore" : ["pipe", "ignore", "ignore"],
     windowsHide: true
   });
   child.unref();
+  if (input !== void 0) {
+    child.stdin?.on("error", () => {
+    });
+    child.stdin?.end(input);
+  }
   return child.pid;
 }
 function isAlive(pid) {
@@ -167,7 +220,7 @@ function isAlive(pid) {
 }
 
 // src/voice/active-voice.ts
-import { readFileSync as readFileSync2, renameSync as renameSync2, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { readFileSync as readFileSync3, renameSync as renameSync2, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
 function writeActiveVoice(voice) {
   const path = activeVoicePath();
   const tmpPath = `${path}.${process.pid}.tmp`;
@@ -177,7 +230,7 @@ function writeActiveVoice(voice) {
     if (current === void 0 && voice === DEFAULT_VOICE) return;
     ensureStateDir();
     writeFileSync2(tmpPath, `${voice}
-`, "utf8");
+`, { encoding: "utf8", mode: 384 });
     renameSync2(tmpPath, path);
   } catch {
     rmSync2(tmpPath, { force: true });
@@ -185,7 +238,7 @@ function writeActiveVoice(voice) {
 }
 function readOrUndefined(path) {
   try {
-    return readFileSync2(path, "utf8").trim() || void 0;
+    return readFileSync3(path, "utf8").trim() || void 0;
   } catch {
     return void 0;
   }
@@ -195,7 +248,8 @@ function readOrUndefined(path) {
 function parsePayload(raw) {
   try {
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") return parsed;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+      return parsed;
   } catch {
   }
   return {};
@@ -227,19 +281,16 @@ async function main() {
     return;
   }
   const payload = parsePayload(raw);
-  enqueuePayload(payload, cfg.voice);
-  const owner = readOwnerPid();
+  enqueuePayload(payload, cfg.voice, {
+    messageMode: cfg.messageMode,
+    voiceEnabled: cfg.voiceEnabled,
+    notificationsEnabled: cfg.notificationsEnabled
+  });
+  const owner = readWorkerPid();
   if (!Number.isInteger(owner) || !isAlive(owner)) {
     const here = dirname(fileURLToPath(import.meta.url));
     const worker = join3(here, "narrate-worker.js");
     spawnDetached(process.execPath, [worker]);
-  }
-}
-function readOwnerPid() {
-  try {
-    return Number.parseInt(readFileSync3(workerPidPath(), "utf8").trim(), 10);
-  } catch {
-    return NaN;
   }
 }
 main().catch(() => {

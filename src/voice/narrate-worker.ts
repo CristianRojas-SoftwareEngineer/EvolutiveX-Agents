@@ -11,17 +11,28 @@
 // van a worker.log; si la voz falta, no tiene sus anuncios o su nombre es
 // ilegal, además emite una notificación de escritorio con el remedio, una sola
 // vez por problema (voice-problem.ts), sin pasar por el stdout de ningún hook.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { appendRotatingLog } from "../lib/rotating-log.js";
+import {
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import {
+  appendRotatingLog,
+  LOG_MAX_BYTES,
+  LOG_ROTATED_MAX_AGE_MS,
+} from "../lib/rotating-log.js";
 import { loadConfig } from "../lib/config.js";
 import { parseSingleJsonObject } from "./health-decision.js";
 import {
   ensureStateDir,
+  readWorkerPid,
   rotatedWorkerLogPath,
   workerLogPath,
   workerPidPath,
 } from "../lib/state-dir.js";
-import { claimNext, clearQueue, pruneQueue } from "./queue.js";
+import { claimNext, clearQueue, listPending, pruneQueue } from "./queue.js";
 import type { QueueItem } from "./queue.js";
 import { resolveCli, runCliWithTimeout } from "./resolve-cli.js";
 import { isAlive } from "../lib/process.js";
@@ -34,15 +45,15 @@ import { buildNotificationPayload } from "../notifications/notification-payload.
 import { trackVoiceProblem } from "./voice-problem.js";
 import type { NarrationOutcome } from "./voice-problem.js";
 
-// Cota de worker.log: 512 KiB por archivo, el rotado caduca a los 14 días;
-// como máximo, 2 archivos y 1 MiB en disco.
+// Cota de worker.log: la compartida con notification.log (512 KiB por
+// archivo, rotado de 14 días; como máximo, 2 archivos y 1 MiB en disco).
 function log(msg: string): void {
   appendRotatingLog(
     {
       path: workerLogPath(),
       rotatedPath: rotatedWorkerLogPath(),
-      maxBytes: 512 * 1024,
-      rotatedMaxAgeMs: 14 * 24 * 60 * 60 * 1000,
+      maxBytes: LOG_MAX_BYTES,
+      rotatedMaxAgeMs: LOG_ROTATED_MAX_AGE_MS,
     },
     msg,
   );
@@ -138,40 +149,80 @@ function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-/** Intenta adquirir el lock exclusivo del worker mediante worker.pid. Devuelve true si lo consiguió. */
-function acquireLock(): boolean {
-  const pidPath = workerPidPath();
+// Un worker.pid vacío solo puede ser un arranque a mitad de escritura o un
+// resto de crash: se trata como ocupado hasta que envejece sin escribirse.
+const STALE_EMPTY_PID_MS = 10_000;
+
+function isStaleEmptyPidFile(pidPath: string): boolean {
+  try {
+    return (
+      readFileSync(pidPath, "utf8").trim() === "" &&
+      Date.now() - statSync(pidPath).mtimeMs > STALE_EMPTY_PID_MS
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Crea worker.pid con nuestro PID (`wx`) y verifica que quedó el nuestro. */
+function createPidFile(pidPath: string): boolean {
   try {
     writeFileSync(pidPath, String(process.pid), {
       encoding: "utf8",
       flag: "wx",
+      mode: 0o600,
     });
-    return true;
   } catch {
-    // Si worker.pid ya existe, verificar si pertenece a un proceso muerto (huérfano).
-    try {
-      const owner = Number.parseInt(readFileSync(pidPath, "utf8").trim(), 10);
-      if (Number.isInteger(owner) && isAlive(owner)) return false;
-      rmSync(pidPath, { force: true });
-      writeFileSync(pidPath, String(process.pid), {
-        encoding: "utf8",
-        flag: "wx",
-      });
-      return true;
-    } catch {
-      return false;
-    }
+    return false;
   }
+  // Verificación: si otro proceso reclamó el archivo entre la creación y la
+  // escritura, el contenido no es el nuestro y la plaza no es nuestra.
+  return readWorkerPid() === process.pid;
+}
+
+/**
+ * Intenta adquirir el lock exclusivo del worker mediante worker.pid. La
+ * recuperación de un dueño muerto reclama el archivo renombrándolo (atómico:
+ * un solo proceso gana el renombre), verifica el contenido reclamado y solo
+ * entonces crea el suyo; leer-borrar-crear a secas dejaba que dos procesos se
+ * pisaran el archivo y creyeran tener la plaza a la vez.
+ */
+function acquireLock(): boolean {
+  const pidPath = workerPidPath();
+  if (createPidFile(pidPath)) return true;
+  const owner = readWorkerPid();
+  if (Number.isInteger(owner) && isAlive(owner)) return false;
+  if (!Number.isInteger(owner) && !isStaleEmptyPidFile(pidPath)) return false;
+  const claimPath = `${pidPath}.reclamar-${process.pid}`;
+  try {
+    renameSync(pidPath, claimPath);
+  } catch {
+    return false; // Otro proceso ganó el renombre o el archivo ya no está.
+  }
+  let claimed: number;
+  try {
+    claimed = Number.parseInt(readFileSync(claimPath, "utf8").trim(), 10);
+  } catch {
+    claimed = NaN;
+  }
+  if (Number.isInteger(claimed) && isAlive(claimed)) {
+    // El archivo cambió bajo nuestros pies: restaurar y ceder.
+    try {
+      renameSync(claimPath, pidPath);
+    } catch {
+      // Si no se puede restaurar, el nuevo dueño manda.
+    }
+    return false;
+  }
+  rmSync(claimPath, { force: true });
+  return createPidFile(pidPath);
 }
 
 /** Libera el lock solo si aún somos nosotros el dueño. */
 function releaseLock(): void {
   try {
-    const owner = Number.parseInt(
-      readFileSync(workerPidPath(), "utf8").trim(),
-      10,
-    );
-    if (owner === process.pid) rmSync(workerPidPath(), { force: true });
+    if (readWorkerPid() === process.pid)
+      rmSync(workerPidPath(), { force: true });
   } catch {
     // Nada que liberar.
   }
@@ -253,12 +304,20 @@ async function runSay(
  * de voz nuevo (y las notificaciones están activas). Devuelve false si la
  * narración está desactivada, tras descartar el resto de la cola.
  */
-async function narrate({ payload, voice }: QueueItem): Promise<boolean> {
-  const cfg = loadConfig();
-  if (!cfg.voiceEnabled) {
+async function narrate(item: QueueItem): Promise<boolean> {
+  const { payload, voice } = item;
+  // La configuración efectiva es la instantánea anotada al encolar: este
+  // worker heredó el entorno de su lanzamiento y puede haber sobrevivido a
+  // cambios en /config. Solo la API key sale del entorno (no se persiste).
+  if (!item.voiceEnabled) {
     clearQueue();
     return false;
   }
+  const cfg = {
+    ...loadConfig(),
+    messageMode: item.messageMode,
+    notificationsEnabled: item.notificationsEnabled,
+  };
 
   const request = await buildMessage(payload, cfg);
   if (request.kind === "say" && !request.text) {
@@ -317,8 +376,20 @@ async function main(): Promise<void> {
 
   try {
     // Podar cola expirada y sobrante antes de empezar.
-    pruneQueue({ max: 64, maxAgeMs: 60 * 60 * 1000 });
-    await drainQueue();
+    pruneQueue({});
+    // Entrega de la plaza sin ventana de pérdida: al vaciar la cola, liberar
+    // el lock y solo entonces comprobar si entró algo nuevo mientras tanto.
+    // Un hook que encoló en esa ventana vio el lock ocupado (o lo vio libre y
+    // lanzó a otro worker, que es quien la toma): en cualquier caso hay un
+    // dueño que drena. Sin el segundo drenado, un ítem encolado tras la
+    // última lectura vacía pero antes de liberar quedaba huérfano hasta el
+    // siguiente hook.
+    for (;;) {
+      await drainQueue();
+      releaseLock();
+      if (listPending().length === 0) break;
+      if (!acquireLock()) break;
+    }
   } finally {
     releaseLock();
   }

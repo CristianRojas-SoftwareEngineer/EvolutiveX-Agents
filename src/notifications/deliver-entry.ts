@@ -5,10 +5,12 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // Entrada interna `notification-deliver.js`: recibe una DeliveryRequest
-// serializada en un único argumento JSON y la entrega con el núcleo. La lanza
-// desanclada el despachador (hook y aviso de voz); no es la CLI pública.
+// serializada como JSON por stdin y la entrega con el núcleo. La lanza
+// desanclada el despachador (hook y aviso de voz); no es la CLI pública. El
+// payload nunca viaja en argv (legible por otros procesos).
 import { fileURLToPath } from "node:url";
 import { basename, resolve } from "node:path";
+import { readStdin } from "../lib/hook-payload.js";
 import {
   appendNotificationLog,
   deliver,
@@ -17,9 +19,9 @@ import {
 import { createDeliveryDeps } from "./delivery-runtime.js";
 
 async function main(): Promise<number> {
-  const request = parseDeliveryRequest(process.argv[2]);
+  const request = parseDeliveryRequest(await readStdin());
   if (!request) {
-    appendNotificationLog("invalid_request: argumento JSON ausente o inválido");
+    appendNotificationLog("invalid_request: JSON por stdin ausente o inválido");
     return 1;
   }
   const result = await deliver(request, createDeliveryDeps());

@@ -46,7 +46,10 @@ function writeProblem(problem: VoiceProblem): void {
   ensureStateDir();
   const path = voiceProblemPath();
   const tmpPath = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmpPath, `${JSON.stringify(problem)}\n`, "utf8");
+  writeFileSync(tmpPath, `${JSON.stringify(problem)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
   renameSync(tmpPath, path);
 }
 

@@ -84,7 +84,13 @@ import {
   notificationEventKey,
   runNotificationHookFromRaw,
 } from "../src/notifications/notification-hook.js";
-import { isolateStateDir, makeTempDir, removeDir, withEnv } from "./helpers.js";
+import {
+  fakePlatform,
+  isolateStateDir,
+  makeTempDir,
+  removeDir,
+  withEnv,
+} from "./helpers.js";
 
 const baseCliOptions: CliOptions = {
   eventType: "Stop",
@@ -143,6 +149,21 @@ test("DesktopNotificationAdapter: traduce appId→appID, silent→sound:false y 
     () => failing.notify({ title: "x", message: "y" }),
     /boom/,
   );
+});
+
+test("DesktopNotificationAdapter en Windows: sin SnoreToast presente rechaza en vez de parecer éxito", async () => {
+  const restore = fakePlatform("win32");
+  try {
+    const adapter = new DesktopNotificationAdapter(undefined, () => {
+      throw new Error("SnoreToast no encontrado en X");
+    });
+    await assert.rejects(
+      () => adapter.notify({ title: "x", message: "y" }),
+      /SnoreToast no encontrado/,
+    );
+  } finally {
+    restore();
+  }
 });
 
 // --- Catálogo de perfiles, sonidos e imágenes ---
@@ -251,6 +272,8 @@ test("hook-payload-notification-message: formatea eventos, repara mojibake y tru
   assert.equal(formatStopMessage({}), null);
   assert.equal(resolveHookNotificationMessage("SessionStart", {}), null);
   assert.equal(repairMojibake("Hola, Â¿quÃ© hace?"), "Hola, ¿qué hace?");
+  // Mezcla con Unicode fuera de Latin-1: no se recodifica (corrompería el emoji).
+  assert.equal(repairMojibake("Ã© 😀"), "Ã© 😀");
   assert.equal(
     resolveHookNotificationMessage("UserPromptSubmit", {
       prompt: "Hola, Â¿quÃ© hace?",
@@ -408,6 +431,33 @@ test("lnk-format: inserción, reemplazo y lectura de IconLocation", () => {
   const replaced = patchIconLocation(inserted, "C:\\nuevo\\ai-assistant.ico,1");
   assert.equal(parseIconLocation(replaced), "C:\\nuevo\\ai-assistant.ico,1");
   assert.equal(parseIconLocation(Buffer.alloc(20)), undefined);
+
+  // MS-SHLLINK: el conteo excluye el terminador NUL (sin él, la cadena se
+  // truncaría en el lector; con él, el escritor viola la especificación).
+  const icon = "C:\\repo\\assets\\notifications\\ai-assistant.ico,0";
+  assert.equal(
+    inserted.readUInt16LE(0x4c),
+    icon.length,
+    "el conteo de la cadena insertada es la longitud exacta, sin NUL",
+  );
+  // Fixture conforme construido a mano (como uno creado por Windows):
+  // conteo exacto, sin terminador dentro del conteo.
+  const header = Buffer.alloc(0x4c);
+  header.writeUInt32LE(0x4c, 0x00);
+  Buffer.from([
+    0x01, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xc0, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x46,
+  ]).copy(header, 0x04);
+  header.writeUInt32LE(0x80 | 0x40, 0x14);
+  const countBuf = Buffer.alloc(2);
+  countBuf.writeUInt16LE(icon.length, 0);
+  const conforming = Buffer.concat([
+    header,
+    countBuf,
+    Buffer.from(icon, "utf16le"),
+    Buffer.from([0, 0, 0, 0]),
+  ]);
+  assert.equal(parseIconLocation(conforming), icon);
 });
 
 // --- Registro Windows y helper register.ts (con proveedores simulados) ---
@@ -554,10 +604,10 @@ test("notification-hook: despacha a notification-deliver.js sin esperar la entre
     CLAUDE_PLUGIN_OPTION_NOTIFICATIONSENABLED: "true",
   });
   try {
-    const spawned: Array<{ cmd: string; args: string[] }> = [];
+    const spawned: Array<{ cmd: string; args: string[]; input?: string }> = [];
     const dispatcher = new DetachedNotificationDispatcher("SessionEnd", {
-      spawn: (cmd, args) => {
-        spawned.push({ cmd, args });
+      spawn: (cmd, args, input) => {
+        spawned.push({ cmd, args, input });
         return 4242;
       },
     });
@@ -571,7 +621,7 @@ test("notification-hook: despacha a notification-deliver.js sin esperar la entre
     assert.equal(spawned.length, 1);
     assert.equal(spawned[0]?.cmd, process.execPath);
     assert.match(spawned[0]?.args[0] ?? "", /notification-deliver\.js$/);
-    const request = parseDeliveryRequest(spawned[0]?.args[1]);
+    const request = parseDeliveryRequest(spawned[0]?.input);
     assert.equal(request?.event, "SessionEnd");
     assert.equal(request?.payload.title, "SessionEnd");
   } finally {

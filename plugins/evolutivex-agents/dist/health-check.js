@@ -251,7 +251,7 @@ function buildFailedMessage(report) {
 function describeCheck(report, name) {
   const check = report.checks.find((c) => c.name === name);
   if (name === "models_provisioned") {
-    const missing = Array.isArray(report.models?.missing) ? report.models.missing.filter((m) => typeof m === "string") : [];
+    const missing = report.models?.missing ?? [];
     const missingNote = missing.length > 0 ? ` Modelos sin provisionar: ${missing.join(", ")}.` : "";
     return `${name}: ${NOT_PROVISIONED_MESSAGE}${missingNote}`;
   }
@@ -280,31 +280,31 @@ function decideHealthAction(input) {
 }
 
 // src/voice/active-voice.ts
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync as readFileSync2, renameSync, rmSync, writeFileSync } from "node:fs";
 
 // src/lib/state-dir.ts
 import { homedir, platform } from "node:os";
 import { join as join2 } from "node:path";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 var APP_DIR = "evolutivex-agents";
 function stateDir() {
   const home = homedir();
   switch (platform()) {
     case "win32": {
-      const base = process.env.LOCALAPPDATA ?? join2(home, "AppData", "Local");
+      const base = process.env.LOCALAPPDATA || join2(home, "AppData", "Local");
       return join2(base, APP_DIR);
     }
     case "darwin":
       return join2(home, "Library", "Application Support", APP_DIR);
     default: {
-      const base = process.env.XDG_STATE_HOME ?? join2(home, ".local", "state");
+      const base = process.env.XDG_STATE_HOME || join2(home, ".local", "state");
       return join2(base, APP_DIR);
     }
   }
 }
 function ensureStateDir() {
   const dir = stateDir();
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 448 });
   return dir;
 }
 function activeVoicePath() {
@@ -321,7 +321,7 @@ function writeActiveVoice(voice) {
     if (current === void 0 && voice === DEFAULT_VOICE) return;
     ensureStateDir();
     writeFileSync(tmpPath, `${voice}
-`, "utf8");
+`, { encoding: "utf8", mode: 384 });
     renameSync(tmpPath, path);
   } catch {
     rmSync(tmpPath, { force: true });
@@ -329,7 +329,7 @@ function writeActiveVoice(voice) {
 }
 function readOrUndefined(path) {
   try {
-    return readFileSync(path, "utf8").trim() || void 0;
+    return readFileSync2(path, "utf8").trim() || void 0;
   } catch {
     return void 0;
   }

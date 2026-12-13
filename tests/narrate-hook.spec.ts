@@ -96,6 +96,9 @@ test("encola el payload anotado con la voz de /config y escribe la caché", () =
   assert.deepEqual(item, {
     payload: { hook_event_name: "Stop", session_id: "s1" },
     voice: "custom",
+    messageMode: "local",
+    voiceEnabled: true,
+    notificationsEnabled: true,
   });
   assert.equal(
     readFileSync(join(pluginStateDir(), "active-voice"), "utf8"),

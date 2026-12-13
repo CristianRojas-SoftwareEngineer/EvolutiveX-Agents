@@ -37,7 +37,7 @@ export function writeActiveVoice(voice: string): void {
     // terminar el turno en el que se ejecutó).
     if (current === undefined && voice === DEFAULT_VOICE) return;
     ensureStateDir();
-    writeFileSync(tmpPath, `${voice}\n`, "utf8");
+    writeFileSync(tmpPath, `${voice}\n`, { encoding: "utf8", mode: 0o600 });
     renameSync(tmpPath, path);
   } catch {
     // La caché es best-effort: narrate-ctl cae a `default` y lo informa.

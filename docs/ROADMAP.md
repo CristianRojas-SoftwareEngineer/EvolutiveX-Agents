@@ -6,7 +6,7 @@ conserva aquí; su relato vive en el historial de git. No hay fechas ni
 compromisos: cada release revisa, promueve o retira ideas según el uso real y el
 feedback de la beta.
 
-## Consolidar la beta (0.2.x)
+## Consolidar la beta
 
 El foco inmediato es cerrar las aristas que aparecen cuando el plugin se usa de
 verdad: ráfagas de hooks, un daemon que falla o tarda, y la necesidad de
@@ -30,7 +30,7 @@ invisible cuando todo va bien y fácil de reparar cuando no.
   consumo de tokens.
 - Comando `doctor` del plugin: CLI del motor, modelos, daemon, clave de entorno y
   preferencias en una sola pasada.
-- `narrate-ctl status` con el estado de la cola FIFO existente (`pendientes`, worker activo).
+- `narrate-ctl status` con el estado de la cola de narración existente (`pendientes`, worker activo).
 
 ### Configuración
 
@@ -45,7 +45,7 @@ invisible cuando todo va bien y fácil de reparar cuando no.
 - Ejercitar las cinco superficies de narración y el health-check en los tres
   sistemas, no solo la lógica pura.
 
-## Narración enriquecida e integración (0.3.x)
+## Narración enriquecida e integración
 
 Con la beta estable, el siguiente salto es que la locución tenga más contexto sin
 perder la fidelidad al turno ni la privacidad por defecto.

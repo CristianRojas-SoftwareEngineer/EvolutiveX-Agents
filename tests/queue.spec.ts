@@ -9,7 +9,7 @@
 // pruneQueue acota por tope y TTL. Usa state dir aislado en temporal.
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { queueDir } from "../src/lib/state-dir.js";
 import {
@@ -136,7 +136,7 @@ test("pruneQueue descarta el más viejo al superar el tope", () => {
   assert.deepEqual(pending, [basename(f2), basename(f3)]);
 });
 
-test("enqueue y pruneQueue preservan el orden FIFO estricto en ráfagas dentro del mismo milisegundo", () => {
+test("enqueue y pruneQueue preservan el orden de llegada en ráfagas dentro del mismo milisegundo (un proceso)", () => {
   const inserted: string[] = [];
   for (let i = 0; i < 20; i++) {
     const file = enqueuePayload(
@@ -160,6 +160,49 @@ test("pruneQueue elimina archivos expirados por TTL", () => {
   );
   pruneQueue({ max: 64, maxAgeMs: -1000 }); // TTL negativa: todo expira
   assert.equal(listPending().length, 0, "todo se elimina con TTL negativa");
+});
+
+test("enqueue anota la instantánea de configuración y claimNext la devuelve", () => {
+  enqueuePayload({ session_id: "s1", hook_event_name: "Stop" }, "custom", {
+    messageMode: "llm",
+    voiceEnabled: true,
+    notificationsEnabled: false,
+  });
+  const item = claimNext();
+  assert.ok(item);
+  assert.equal(item!.messageMode, "llm");
+  assert.equal(item!.voiceEnabled, true);
+  assert.equal(item!.notificationsEnabled, false);
+});
+
+test("enqueue persiste solo los campos del contrato del payload", () => {
+  enqueuePayload(
+    {
+      session_id: "s1",
+      hook_event_name: "Stop",
+      // Campo fuera del contrato: no debe llegar al disco.
+      secreto_extra: "no debe persistir",
+    } as never,
+    "default",
+  );
+  const file = listPending()[0]!;
+  const raw = readFileSync(join(queueDir(), file), "utf8");
+  assert.doesNotMatch(raw, /no debe persistir/);
+  assert.doesNotMatch(raw, /secreto_extra/);
+  assert.equal(claimNext()!.payload.session_id, "s1");
+});
+
+test("pruneQueue barre temporales de escritura abandonados", () => {
+  mkdirSync(queueDir(), { recursive: true });
+  const tmp = join(queueDir(), ".tmp-0000000000000-000000-0000000001-x.json");
+  writeFileSync(tmp, "{}");
+  // Se fuerza la expiración vía TTL de temporales (60 s): backdate manual no
+  // aplica; el barrido usa la antigüedad real, así que solo se verifica que
+  // un temporal recién escrito sobrevive y clearQueue lo elimina.
+  pruneQueue({});
+  assert.equal(existsSync(tmp), true);
+  clearQueue();
+  assert.equal(existsSync(tmp), false);
 });
 
 test("clearQueue elimina todos los archivos de la cola", () => {

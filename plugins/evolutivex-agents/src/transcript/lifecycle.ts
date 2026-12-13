@@ -23,6 +23,7 @@ import {
   messageOf,
   recordFailure,
   recordSuccess,
+  touchSecond,
 } from "./guard.js";
 import { pinTiming } from "./timing-store.js";
 import { scheduleClock } from "./live-clock.js";
@@ -119,15 +120,20 @@ export async function onTurnStart(
   next: Parameters<Hook<"turn.start">>[2],
 ) {
   const now = Date.now();
-  turns.set(MAIN, { turnId: e.turnId, start: now });
-  session.pendingSubmit = undefined;
-  if (currentPrompt) {
-    currentPrompt.turnStart = now;
-    const drawn = currentPrompt.rowKey !== undefined;
-    completePrompt($);
-    // Su UserMessage ya se dibujó con la fila y el engine no lo redibuja
-    // solo: se pide un redibujado para que muestre el 🔌 recién fijado.
-    if (drawn) $.ui.invalidate("ui.render");
+  const agent = agentOf(e);
+  turns.set(agent, { turnId: e.turnId, start: now });
+  // El prompt en curso es solo del agente principal: un turn.start de
+  // subagente no lo completa ni pisa su hora de inicio.
+  if (agent === MAIN) {
+    session.pendingSubmit = undefined;
+    if (currentPrompt) {
+      currentPrompt.turnStart = now;
+      const drawn = currentPrompt.rowKey !== undefined;
+      completePrompt($);
+      // Su UserMessage ya se dibujó con la fila y el engine no lo redibuja
+      // solo: se pide un redibujado para que muestre el 🔌 recién fijado.
+      if (drawn) $.ui.invalidate("ui.render");
+    }
   }
   return next(e);
 }
@@ -140,7 +146,7 @@ export async function onTurnComplete(
   turns.delete(agentOf(e));
   lastCall.delete(agentOf(e));
   // Cierra el ToolGroup que seguía abierto esperando otra llamada.
-  void $.state.set({ plugin: "evolutivex-agents", key: "second" }, Date.now());
+  touchSecond($, Date.now());
   return next(e);
 }
 
@@ -234,7 +240,7 @@ function updateVisibility(
   }
   reveal(step, b);
   lastCall.delete(step.agent);
-  void $.state.set({ plugin: "evolutivex-agents", key: "second" }, now);
+  touchSecond($, now);
 }
 
 // Contabilidad de un chunk de content block: alta de su bloque, visibilidad,
@@ -355,7 +361,7 @@ export async function onToolCall(
         persist: true,
       });
     trackTasks(e);
-    void $.state.set({ plugin: "evolutivex-agents", key: "second" }, start);
+    touchSecond($, start);
     const out = await next(e);
     if (e.tool === "TaskCreate") {
       const id =
@@ -376,10 +382,7 @@ export async function onToolCall(
       duration: Date.now() - start,
       persist: true,
     });
-    void $.state.set(
-      { plugin: "evolutivex-agents", key: "second" },
-      Date.now(),
-    );
+    touchSecond($, Date.now());
   }
 }
 
@@ -457,7 +460,7 @@ function appendResponse(
       : row,
   );
   $.ui.invalidate("ui.render");
-  void $.state.set({ plugin: "evolutivex-agents", key: "second" }, row.time);
+  touchSecond($, row.time);
 }
 
 // command: la fila eco nombra el comando terminado; la de su stdout/stderr

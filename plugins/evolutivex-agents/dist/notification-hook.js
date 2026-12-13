@@ -73,18 +73,25 @@ import { fileURLToPath } from "node:url";
 
 // src/lib/process.ts
 import { spawn, spawnSync } from "node:child_process";
-function spawnDetached(cmd, args) {
+function spawnDetached(cmd, args, input) {
   const child = spawn(cmd, args, {
     detached: true,
-    stdio: "ignore",
+    stdio: input === void 0 ? "ignore" : ["pipe", "ignore", "ignore"],
     windowsHide: true
   });
   child.unref();
+  if (input !== void 0) {
+    child.stdin?.on("error", () => {
+    });
+    child.stdin?.end(input);
+  }
   return child.pid;
 }
 
 // src/lib/rotating-log.ts
 import { appendFileSync, renameSync, rmSync, statSync } from "node:fs";
+var LOG_MAX_BYTES = 512 * 1024;
+var LOG_ROTATED_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1e3;
 function appendRotatingLog({ path, rotatedPath, maxBytes, rotatedMaxAgeMs }, message) {
   try {
     try {
@@ -108,26 +115,26 @@ function appendRotatingLog({ path, rotatedPath, maxBytes, rotatedMaxAgeMs }, mes
 // src/lib/state-dir.ts
 import { homedir, platform } from "node:os";
 import { join } from "node:path";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 var APP_DIR = "evolutivex-agents";
 function stateDir() {
   const home = homedir();
   switch (platform()) {
     case "win32": {
-      const base = process.env.LOCALAPPDATA ?? join(home, "AppData", "Local");
+      const base = process.env.LOCALAPPDATA || join(home, "AppData", "Local");
       return join(base, APP_DIR);
     }
     case "darwin":
       return join(home, "Library", "Application Support", APP_DIR);
     default: {
-      const base = process.env.XDG_STATE_HOME ?? join(home, ".local", "state");
+      const base = process.env.XDG_STATE_HOME || join(home, ".local", "state");
       return join(base, APP_DIR);
     }
   }
 }
 function ensureStateDir() {
   const dir = stateDir();
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 448 });
   return dir;
 }
 function notificationLogPath() {
@@ -147,14 +154,17 @@ function appendNotificationLog(message) {
     {
       path: notificationLogPath(),
       rotatedPath: rotatedNotificationLogPath(),
-      maxBytes: 512 * 1024,
-      rotatedMaxAgeMs: 14 * 24 * 60 * 60 * 1e3
+      maxBytes: LOG_MAX_BYTES,
+      rotatedMaxAgeMs: LOG_ROTATED_MAX_AGE_MS
     },
     message
   );
 }
 function serializeDeliveryRequest(request) {
   return JSON.stringify(request);
+}
+function toOneLine(text) {
+  return text.replace(/\s+/g, " ").trim().slice(0, 300);
 }
 
 // src/notifications/dispatcher.ts
@@ -176,16 +186,17 @@ var DetachedNotificationDispatcher = class {
     let pid;
     let reason = "sin PID";
     try {
-      pid = this.spawn(process.execPath, [
-        deliverEntryPath(),
+      pid = this.spawn(
+        process.execPath,
+        [deliverEntryPath()],
         serializeDeliveryRequest({ event: this.event, payload })
-      ]);
+      );
     } catch (err) {
       reason = err.message;
     }
     if (pid === void 0) {
       this.log(
-        `event=${this.event} result=dispatch_failed error="${reason.replace(/\s+/g, " ").trim().slice(0, 300)}"`
+        `event=${this.event} result=dispatch_failed error="${toOneLine(reason)}"`
       );
     }
   }
@@ -195,8 +206,12 @@ var DetachedNotificationDispatcher = class {
 import { existsSync as existsSync2 } from "node:fs";
 import { join as join4 } from "node:path";
 
+// src/notifications/types.ts
+var NOTIFICATION_APP_ID = "EvolutiveX.Agents";
+var NOTIFICATION_DISPLAY_NAME = "EvolutiveX Agents";
+
 // src/notifications/event-notification-profile.ts
-var NOTIFICATION_BRAND_TITLE = "EvolutiveX Agents";
+var NOTIFICATION_BRAND_TITLE = NOTIFICATION_DISPLAY_NAME;
 var EVENT_NOTIFICATION_PROFILES = {
   UserPromptSubmit: {
     message: "Procesando tu solicitud...",
@@ -324,6 +339,7 @@ var STOP_FAILURE_ERROR_MAP = {
 var MOJIBAKE_SIGNATURE = /[Â-ß][\x80-¿]|[à-ï][\x80-¿]{2}/;
 function repairMojibake(text) {
   if (!MOJIBAKE_SIGNATURE.test(text)) return text;
+  if ([...text].some((ch) => ch.codePointAt(0) > 255)) return text;
   const repaired = Buffer.from(text, "latin1").toString("utf8");
   if (repaired.includes("\uFFFD")) return text;
   return repaired;
@@ -485,7 +501,7 @@ function resolveNotificationSound(profile, platform2) {
 }
 
 // src/notifications/notification-payload.ts
-var DEFAULT_APP_ID = "EvolutiveX.Agents";
+var DEFAULT_APP_ID = NOTIFICATION_APP_ID;
 var globalFallbackIconProvider = {
   get() {
     return join4(

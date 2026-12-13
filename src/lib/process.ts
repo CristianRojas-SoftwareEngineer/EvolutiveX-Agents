@@ -11,15 +11,29 @@ import { spawn, spawnSync } from "node:child_process";
 /**
  * Lanza `cmd args` como proceso desanclado: nuevo process group (POSIX) /
  * consola propia (Windows), sin heredar stdio, sin ventana en Windows. El
- * llamante puede salir de inmediato (unref). Devuelve el PID o undefined.
+ * llamante puede salir de inmediato (unref). Devuelve el PID o undefined. Con
+ * `input`, el stdin del hijo es una tubería a la que se escribe ese texto y
+ * se cierra: es la vía para entregar datos sin exponerlos en argv (legibles
+ * por cualquier proceso del mismo usuario en Windows y por cualquier UID en
+ * Linux vía /proc).
  */
-export function spawnDetached(cmd: string, args: string[]): number | undefined {
+export function spawnDetached(
+  cmd: string,
+  args: string[],
+  input?: string,
+): number | undefined {
   const child = spawn(cmd, args, {
     detached: true,
-    stdio: "ignore",
+    stdio: input === undefined ? "ignore" : ["pipe", "ignore", "ignore"],
     windowsHide: true,
   });
   child.unref();
+  if (input !== undefined) {
+    child.stdin?.on("error", () => {
+      // El hijo ya murió: el dato no llega, pero el error no debe tumbar al padre.
+    });
+    child.stdin?.end(input);
+  }
   return child.pid;
 }
 

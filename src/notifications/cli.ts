@@ -81,7 +81,11 @@ async function main(): Promise<number> {
     }
     try {
       const parsed: unknown = JSON.parse(normalizeStdinJsonText(raw));
-      if (typeof parsed !== "object" || parsed === null) {
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        Array.isArray(parsed)
+      ) {
         process.stderr.write(
           "Payload de stdin inválido: no es un objeto JSON\n",
         );

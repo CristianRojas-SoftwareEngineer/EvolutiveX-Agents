@@ -7,6 +7,15 @@
 // Tipos del servicio de notificaciones de escritorio.
 
 /**
+ * Identidad pública única de la marca en el escritorio: el AUMID que firman
+ * los toasts y el nombre visible. Fuente única para el payload por defecto,
+ * el título de marca y el registro AUMID de Windows (deben coincidir siempre;
+ * si divergen, el toast pierde el branding en silencio).
+ */
+export const NOTIFICATION_APP_ID = "EvolutiveX.Agents";
+export const NOTIFICATION_DISPLAY_NAME = "EvolutiveX Agents";
+
+/**
  * Payload de notificación que el adaptador concreto recibe y traduce a un toast del SO.
  * Forma mínima: además de los campos base (`title`, `message`, `sound?`,
  * `silent?`), admite dos campos opcionales de branding (`appId?`, `icon?`).

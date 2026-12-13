@@ -62,6 +62,10 @@ function dayOf(ms: number): string {
 // o que excedan el presupuesto de bytes y vuelca el resto en `blocks` sin
 // pisar lo que ya haya en memoria.
 export function loadStore($: EngineInterface): Promise<void> {
+  // Una carga fallida no se cachea para siempre: se olvida la promesa
+  // rechazada y el siguiente render/persistencia reintenta (el guard cuenta
+  // los fallos y apaga el transcript si se repiten). El catch adjunto solo
+  // resetea; la promesa devuelta sigue rechazando para quien espera.
   storeLoaded ??= (async () => {
     const cutoff = dayOf(Date.now() - RETENTION_DAYS * 86_400_000);
     const dayKeys = (await $.store.keys())
@@ -84,6 +88,9 @@ export function loadStore($: EngineInterface): Promise<void> {
       }
     }
   })();
+  storeLoaded.catch(() => {
+    storeLoaded = undefined;
+  });
   return storeLoaded;
 }
 
@@ -120,7 +127,13 @@ export function pinTiming(
   } else {
     blocks.set(blockKey, { time, duration, fromEvent: true });
   }
-  if (persist) void loadStore($).then(() => markForSave($, blockKey));
+  // Sin captura: un store que falla al cargar no debe dejar un rechazo sin
+  // atender flotando sobre el handler; el volcado se omite y el siguiente
+  // pinTiming reintenta la carga.
+  if (persist)
+    void loadStore($)
+      .then(() => markForSave($, blockKey))
+      .catch(() => {});
 }
 
 // Marca la clave para el próximo volcado, agrupando escrituras en un solo
@@ -152,11 +165,11 @@ async function flush($: EngineInterface): Promise<void> {
   }
   pendingKeys.clear();
   for (const [day, entries] of byDay) {
-    const base =
-      dayBuckets.get(day)?.data ??
-      ((await $.store.get(day)) as DayData | null) ??
-      {};
-    const merged = { ...base, ...entries };
+    // Releer el bucket recién antes de fusionar: otra sesión pudo escribir
+    // en el store después de nuestra carga, y el bucket cacheado no debe
+    // pisar lo que ella guardó (la fusión es por clave; gana la más nueva).
+    const fresh = (await $.store.get(day)) as DayData | null;
+    const merged = { ...dayBuckets.get(day)?.data, ...fresh, ...entries };
     dayBuckets.set(day, { data: merged, bytes: bucketBytes(day, merged) });
     await enforceStoreBudget($, day);
     try {

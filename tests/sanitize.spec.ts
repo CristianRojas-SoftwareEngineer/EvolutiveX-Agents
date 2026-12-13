@@ -12,10 +12,7 @@
 // paréntesis, comillas y guiones. SIN truncamiento de oraciones.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  toPlainText,
-  sanitizeForSpeech,
-} from "../src/voice/message/sanitize.js";
+import { toPlainText } from "../src/voice/message/sanitize.js";
 
 test("toPlainText descarta el cuerpo del bloque cercado y conserva la prosa circundante", () => {
   const input = 'Antes.\n```js\nconst clave = "secreto";\n```\nDespués.';
@@ -46,7 +43,6 @@ test("toPlainText descarta varios bloques cercados y conserva la prosa", () => {
 
 test("toPlainText devuelve cadena vacía si la entrada es solo un bloque cercado", () => {
   assert.equal(toPlainText('```js\nconst clave = "secreto";\n```'), "");
-  assert.equal(sanitizeForSpeech("```js\nconst clave = 1;\n```"), "");
 });
 
 test("toPlainText conserva el contenido de código en línea (rutas pronunciables)", () => {
@@ -115,29 +111,29 @@ test("toPlainText tolera entrada vacía y valores nulos", () => {
   assert.equal(toPlainText(null as unknown as string), "");
 });
 
-// --- sanitizeForSpeech: pipeline completo, SIN truncamiento ---
+// --- Pipeline completo de toPlainText: SIN truncamiento ---
 
-test("sanitizeForSpeech devuelve cadena vacía si no queda nada utilizable", () => {
-  assert.equal(sanitizeForSpeech(""), "");
-  assert.equal(sanitizeForSpeech("@#$%^&*"), "");
+test("toPlainText devuelve cadena vacía si no queda nada utilizable", () => {
+  assert.equal(toPlainText(""), "");
+  assert.equal(toPlainText("@#$%^&*"), "");
 });
 
-test("sanitizeForSpeech conserva TODAS las oraciones (sin truncar a 2)", () => {
-  const out = sanitizeForSpeech("Uno. Dos. Tres. Cuatro. Cinco.");
+test("toPlainText conserva TODAS las oraciones (sin truncar a 2)", () => {
+  const out = toPlainText("Uno. Dos. Tres. Cuatro. Cinco.");
   assert.equal(out, "Uno. Dos. Tres. Cuatro. Cinco.");
 });
 
-test("sanitizeForSpeech NO recorta a 320 caracteres (fidelidad al Orchestrator)", () => {
+test("toPlainText NO recorta a 320 caracteres (fidelidad al Orchestrator)", () => {
   const larga = ("palabra ".repeat(200) + "fin.").trim();
-  const out = sanitizeForSpeech(larga);
+  const out = toPlainText(larga);
   assert.ok(out.length > 320, `esperado >320, fue ${out.length}`);
   assert.ok(out.endsWith("fin."));
 });
 
-test("sanitizeForSpeech integra el pipeline completo sin truncar", () => {
+test("toPlainText integra el pipeline completo sin truncar", () => {
   const input =
     "# Resultado\nSe corrigió el **bug** en `config.ts`. Ver [detalles](https://x.dev). Tercera oración.";
-  const out = sanitizeForSpeech(input);
+  const out = toPlainText(input);
   assert.ok(!out.includes("**"), "sin énfasis");
   assert.ok(!out.includes("`"), "sin backticks");
   assert.ok(out.includes("config.ts"), "ruta conservada");

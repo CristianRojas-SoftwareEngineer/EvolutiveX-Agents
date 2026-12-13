@@ -29,26 +29,13 @@ const LINK_CLSID_BYTES = Buffer.from([
 
 // --- Helpers de codificación ---
 
-function encodeUtf16Le(s: string): Buffer {
-  // UTF-16LE sin BOM. `s.length` en JS cuenta code units UTF-16, que es
-  // exactamente lo que necesitamos (BMP characters).
-  const buf = Buffer.alloc(s.length * 2);
-  for (let i = 0; i < s.length; i++) {
-    buf.writeUInt16LE(s.charCodeAt(i), i * 2);
-  }
-  return buf;
-}
-
 function buildCountedUnicodeString(s: string): Buffer {
-  // MS-SHLLINK §2.4 StringData: "Count" es el número de UTF-16 code
-  // units INCLUYENDO el null terminator. El null también es UTF-16 (2
-  // bytes). Total de bytes = (s.length + 1) * 2.
-  const count = s.length + 1;
+  // MS-SHLLINK §2.4 StringData: "Count" es el número de caracteres de la
+  // cadena SIN terminador NUL (a diferencia de las cadenas C clásicas). El
+  // conteo va en code units UTF-16, que es lo que mide `s.length`.
   const countBuf = Buffer.alloc(2);
-  countBuf.writeUInt16LE(count, 0);
-  const strBuf = encodeUtf16Le(s);
-  const nullBuf = Buffer.from([0, 0]);
-  return Buffer.concat([countBuf, strBuf, nullBuf]);
+  countBuf.writeUInt16LE(s.length, 0);
+  return Buffer.concat([countBuf, Buffer.from(s, "utf16le")]);
 }
 
 // --- Parser y parcheador (para idempotencia, --install y --status) ---
@@ -88,14 +75,13 @@ function readCountedString(
   if (offset + 2 + bytes > lnk.length) {
     throw new Error("StringData truncado");
   }
-  let value = "";
-  if (isUnicode) {
-    for (let i = 0; i < count - 1; i++) {
-      value += String.fromCharCode(lnk.readUInt16LE(offset + 2 + i * 2));
-    }
-  } else {
-    value = lnk.toString("latin1", offset + 2, offset + 2 + count - 1);
-  }
+  const start = offset + 2;
+  let value = isUnicode
+    ? lnk.toString("utf16le", start, start + count * 2)
+    : lnk.toString("latin1", start, start + count);
+  // Tolerancia de lectura: un NUL final dentro del conteo (escrito por
+  // constructores que cuentan el terminador) no es parte de la ruta.
+  if (value.endsWith("\0")) value = value.slice(0, -1);
   return { value, nextOffset: offset + 2 + bytes };
 }
 
