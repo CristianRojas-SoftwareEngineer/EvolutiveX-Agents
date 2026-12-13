@@ -71,7 +71,7 @@ Argumentos recibidos: `$ARGUMENTS`. Si están vacíos o no encajan con ningún f
 node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" voice list
 ```
 
-Resume las voces: las de fábrica, `custom` con su nombre de presentación (o «sin clonar») y cuál es la activa. La voz activa sale del último evento narrado; si el usuario la cambió en `/config` después, se actualiza en el siguiente evento. Si la salida advierte que la voz activa no existe, explica cómo resolverlo (clonar `custom` o elegir otra en `/config`). Otras voces que aparezcan (clonadas antes con otros nombres) no se pueden elegir en `/config`: el usuario puede borrarlas.
+Resume las voces: las de fábrica, `custom` con su nombre de presentación (o «sin clonar») y cuál es la activa. La voz activa sale del último evento; si el usuario la cambió en `/config` después, se actualiza en el siguiente evento. Si la salida advierte que la voz activa no existe, explica cómo resolverlo (clonar `custom` o elegir otra en `/config`). Otras voces que aparezcan (clonadas antes con otros nombres) no se pueden elegir en `/config`: el usuario puede borrarlas.
 
 ## Flujo `remove`
 

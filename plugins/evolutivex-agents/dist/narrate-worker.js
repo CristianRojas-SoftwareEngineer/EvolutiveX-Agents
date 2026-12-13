@@ -9,11 +9,13 @@ const __dirname = __pathDirname(__filename);
 // src/voice/narrate-worker.ts
 import {
   readFileSync as readFileSync4,
+  readdirSync as readdirSync2,
   renameSync as renameSync4,
   rmSync as rmSync4,
   statSync as statSync4,
   writeFileSync as writeFileSync3
 } from "node:fs";
+import { join as join7 } from "node:path";
 
 // src/lib/rotating-log.ts
 import { appendFileSync, renameSync, rmSync, statSync } from "node:fs";
@@ -1357,8 +1359,24 @@ async function drainQueue() {
     if (!await narrate(item)) return;
   }
 }
+var STALE_CLAIM_MS = 6e4;
+function sweepStaleLockClaims() {
+  try {
+    for (const name of readdirSync2(stateDir())) {
+      if (!name.startsWith("worker.pid.reclamar-")) continue;
+      const file = join7(stateDir(), name);
+      try {
+        if (Date.now() - statSync4(file).mtimeMs > STALE_CLAIM_MS)
+          rmSync4(file, { force: true });
+      } catch {
+      }
+    }
+  } catch {
+  }
+}
 async function main() {
   ensureStateDir();
+  sweepStaleLockClaims();
   if (!acquireLock()) return;
   try {
     pruneQueue({});

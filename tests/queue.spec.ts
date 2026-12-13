@@ -202,11 +202,17 @@ test("pruneQueue barre temporales de escritura abandonados", () => {
   mkdirSync(queueDir(), { recursive: true });
   const tmp = join(queueDir(), ".tmp-0000000000000-000000-0000000001-x.json");
   writeFileSync(tmp, "{}");
-  // Se fuerza la expiración vía TTL de temporales (60 s): backdate manual no
-  // aplica; el barrido usa la antigüedad real, así que solo se verifica que
-  // un temporal recién escrito sobrevive y clearQueue lo elimina.
+  // El temporal de persistencia de la secuencia comparte el prefijo `.tmp-`
+  // precisamente para que este mismo barrido lo recoja tras un crash.
+  const seqTmp = join(queueDir(), ".tmp-seq-999");
+  writeFileSync(seqTmp, "7\n");
+  const old = new Date(Date.now() - 120_000);
+  utimesSync(seqTmp, old, old);
+  // El barrido usa la antigüedad real (TTL 60 s): el temporal recién escrito
+  // sobrevive y clearQueue lo elimina; el de la secuencia, envejecido, cae.
   pruneQueue({});
   assert.equal(existsSync(tmp), true);
+  assert.equal(existsSync(seqTmp), false);
   clearQueue();
   assert.equal(existsSync(tmp), false);
 });

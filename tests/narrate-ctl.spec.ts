@@ -89,8 +89,8 @@ test("status reporta el estado y jamás imprime el valor de una clave", () => {
   const sentinel = "sk-CLAVE-QUE-NO-DEBE-APARECER";
   const res = runCtl(["status"], { GEMINI_API_KEY: sentinel });
   assert.equal(res.status, 0);
-  assert.match(res.stdout, /preferencias: {3}\/config → evolutivex-agents\.\*/);
-  assert.match(res.stdout, /gemini key: {5}configurada/);
+  assert.match(res.stdout, /preferencias: {5}\/config → evolutivex-agents\.\*/);
+  assert.match(res.stdout, /gemini key: {7}configurada/);
   assert.ok(!res.stdout.includes(sentinel));
   assert.ok(!res.stderr.includes(sentinel));
 });
@@ -98,7 +98,7 @@ test("status reporta el estado y jamás imprime el valor de una clave", () => {
 test("status sin GEMINI_API_KEY reporta la clave ausente", () => {
   const res = runCtl(["status"]);
   assert.equal(res.status, 0);
-  assert.match(res.stdout, /gemini key: {5}ausente/);
+  assert.match(res.stdout, /gemini key: {7}ausente/);
 });
 
 test("status no muestra preferencias: solo remite a /config", () => {
@@ -114,9 +114,9 @@ test("status no muestra preferencias: solo remite a /config", () => {
 test("status añade el notificador y la ruta de notification.log sin alterar las líneas existentes", () => {
   const res = runCtl(["status"]);
   assert.equal(res.status, 0);
-  assert.match(res.stdout, /notificador: {4}(disponible|no disponible) \(/);
+  assert.match(res.stdout, /notificador: {6}(disponible|no disponible) \(/);
   assert.match(res.stdout, /notification log: .*notification\.log\r?$/m);
-  assert.match(res.stdout, /state dir: {6}/);
+  assert.match(res.stdout, /state dir: {8}/);
 });
 
 test("diagnoseNotifier comprueba en cada plataforma lo que la entrega necesita", async () => {
@@ -637,7 +637,7 @@ test("status muestra la voz activa de la caché con su origen", () => {
   seedActiveVoice("mi_voz");
   const res = runCtl(["status"]);
   assert.equal(res.status, 0);
-  assert.match(res.stdout, /voz activa: {5}mi_voz \(según el último evento\)/);
+  assert.match(res.stdout, /voz activa: {7}mi_voz \(según el último evento\)/);
 });
 
 test("status sin caché muestra default sin datos de /config", () => {
@@ -645,7 +645,7 @@ test("status sin caché muestra default sin datos de /config", () => {
   assert.equal(res.status, 0);
   assert.match(
     res.stdout,
-    /voz activa: {5}default \(sin datos de \/config todavía\)/,
+    /voz activa: {7}default \(sin datos de \/config todavía\)/,
   );
 });
 
@@ -1023,7 +1023,7 @@ test("status muestra el nombre de presentación de la voz custom", () => {
   assert.equal(res.status, 0);
   assert.match(
     res.stdout,
-    /voz activa: {5}custom «Cristián» \(según el último evento\)/,
+    /voz activa: {7}custom «Cristián» \(según el último evento\)/,
   );
 });
 

@@ -101,13 +101,19 @@ function describeVoice({ voice, source }: ResolvedVoice): string {
 async function printStatus(): Promise<void> {
   const cfg = loadConfig();
   const notifier = await diagnoseNotifier();
+  // Etiquetas alineadas a 18 columnas también con la más larga
+  // (`notification log:`), para que todos los valores arranquen igual.
+  const row = (label: string, value: string) => `${label.padEnd(18)}${value}`;
   const lines = [
-    `preferencias:   /config → evolutivex-agents.*`,
-    `voz activa:     ${describeVoice(readActiveVoice())}`,
-    `gemini key:     ${cfg.geminiApiKey ? "configurada" : "ausente"}`,
-    `state dir:      ${stateDir()}`,
-    `notificador:    ${notifier.available ? "disponible" : "no disponible"} (${notifier.detail})`,
-    `notification log: ${notificationLogPath()}`,
+    row("preferencias:", "/config → evolutivex-agents.*"),
+    row("voz activa:", describeVoice(readActiveVoice())),
+    row("gemini key:", cfg.geminiApiKey ? "configurada" : "ausente"),
+    row("state dir:", stateDir()),
+    row(
+      "notificador:",
+      `${notifier.available ? "disponible" : "no disponible"} (${notifier.detail})`,
+    ),
+    row("notification log:", notificationLogPath()),
   ];
   console.log(lines.join("\n"));
 }

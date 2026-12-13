@@ -186,7 +186,7 @@ function readSeqState(dir) {
   return current;
 }
 function persistSeq(dir, seq) {
-  const tmp = join2(dir, `.seq.tmp-${process.pid}`);
+  const tmp = join2(dir, `.tmp-seq-${process.pid}`);
   writeFileSync(tmp, `${seq}
 `, { encoding: "utf8", mode: 384 });
   renameSync(tmp, join2(dir, SEQ_FILE));

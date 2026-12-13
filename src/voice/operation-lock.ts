@@ -15,13 +15,19 @@
 // borrando el directorio a mano, como indica el mensaje.
 import {
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
-import { ensureStateDir, voiceOperationLockPath } from "../lib/state-dir.js";
+import { basename, join } from "node:path";
+import {
+  ensureStateDir,
+  stateDir,
+  voiceOperationLockPath,
+} from "../lib/state-dir.js";
 import { isAlive } from "../lib/process.js";
 
 /** Exit de narrate-ctl cuando otra operación de voz tiene el bloqueo. */
@@ -70,8 +76,31 @@ function runNested(fn: () => number): number {
  * solo entonces crea el suyo. Borrar a secas permitía que dos procesos
  * retiraran el lock del otro y ejecutaran a la vez.
  */
+// Restos de una reclamación interrumpida por un crash entre el renombre y el
+// borrado: solo se barren los envejecidos, nunca uno en curso.
+const STALE_CLAIM_MS = 60_000;
+
+function sweepStaleClaims(): void {
+  const prefix = `${basename(voiceOperationLockPath())}.reclamar-`;
+  try {
+    for (const name of readdirSync(stateDir())) {
+      if (!name.startsWith(prefix)) continue;
+      const dir = join(stateDir(), name);
+      try {
+        if (Date.now() - statSync(dir).mtimeMs > STALE_CLAIM_MS)
+          rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // Mejor esfuerzo: la próxima adquisición lo reintenta.
+      }
+    }
+  } catch {
+    // Sin state dir legible no hay nada que barrer.
+  }
+}
+
 function acquire(): boolean {
   ensureStateDir();
+  sweepStaleClaims();
   if (tryCreate()) return true;
   const owner = readOwner();
   if (owner === undefined || isAlive(owner)) return false;

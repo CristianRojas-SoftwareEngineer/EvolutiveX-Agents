@@ -195,7 +195,7 @@ Notas de contrato que el runbook asume (verificado en código fuente):
   (pipeline TTS + daemon), con la voz de `--voice` o la activa del último
   evento, y traduce un fallo del motor a su remedio; **no** ejercita la
   generación de mensaje (`local`/`llm`).
-- `narrate-ctl status` muestra la voz activa según el último evento narrado
+- `narrate-ctl status` muestra la voz activa según el último evento
   (la caché `active-voice`), no la de `/config`: tras cambiarla, se actualiza
   en el siguiente evento.
 - `notification.log` (en `$STATE_DIR`) registra **cada entrega** de un toast

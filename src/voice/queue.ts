@@ -165,9 +165,9 @@ function readSeqState(dir: string): number {
   return current;
 }
 
-/** Persiste la secuencia recién asignada (temporal + rename, bajo el lock). */
+/** Persiste la secuencia recién asignada (temporal + rename, bajo el lock). El temporal usa el prefijo `.tmp-` para que la poda lo barra si un crash lo abandona. */
 function persistSeq(dir: string, seq: number): void {
-  const tmp = join(dir, `.seq.tmp-${process.pid}`);
+  const tmp = join(dir, `.tmp-seq-${process.pid}`);
   writeFileSync(tmp, `${seq}\n`, { encoding: "utf8", mode: 0o600 });
   renameSync(tmp, join(dir, SEQ_FILE));
 }

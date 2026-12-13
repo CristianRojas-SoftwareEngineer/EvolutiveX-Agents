@@ -13,11 +13,13 @@
 // vez por problema (voice-problem.ts), sin pasar por el stdout de ningún hook.
 import {
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { join } from "node:path";
 import {
   appendRotatingLog,
   LOG_MAX_BYTES,
@@ -29,6 +31,7 @@ import {
   ensureStateDir,
   readWorkerPid,
   rotatedWorkerLogPath,
+  stateDir,
   workerLogPath,
   workerPidPath,
 } from "../lib/state-dir.js";
@@ -368,8 +371,30 @@ async function drainQueue(): Promise<void> {
   }
 }
 
+// Restos de una reclamación del lock interrumpida por un crash entre el
+// renombre y el borrado: solo se barren los envejecidos, nunca uno en curso.
+const STALE_CLAIM_MS = 60_000;
+
+function sweepStaleLockClaims(): void {
+  try {
+    for (const name of readdirSync(stateDir())) {
+      if (!name.startsWith("worker.pid.reclamar-")) continue;
+      const file = join(stateDir(), name);
+      try {
+        if (Date.now() - statSync(file).mtimeMs > STALE_CLAIM_MS)
+          rmSync(file, { force: true });
+      } catch {
+        // Mejor esfuerzo: el próximo arranque lo reintenta.
+      }
+    }
+  } catch {
+    // Sin state dir legible no hay nada que barrer.
+  }
+}
+
 async function main(): Promise<void> {
   ensureStateDir();
+  sweepStaleLockClaims();
 
   // Lock exclusivo: si otro worker ya drena, este sale y deja que él lo haga.
   if (!acquireLock()) return;

@@ -27,6 +27,7 @@ import { enqueuePayload, listPending } from "../src/voice/queue.js";
 import {
   ensureStateDir,
   rotatedWorkerLogPath,
+  stateDir,
   voiceProblemPath,
   workerLogPath,
   workerPidPath,
@@ -329,6 +330,25 @@ test("worker con worker.pid vacío envejecido lo reclama y drena", () => {
   assert.equal(res.status, 0);
   assert.equal(listPending().length, 0, "el ítem se drenó tras reclamar");
   assert.equal(existsSync(workerPidPath()), false);
+});
+
+test("worker barre una reclamación del lock abandonada por un crash anterior", () => {
+  const dir = makeTempDir("avi-plugin-worker-claim-");
+  restoreDirs.push(dir);
+  restoreEnv = withEnv({
+    LOCALAPPDATA: dir,
+    HOME: dir,
+    XDG_STATE_HOME: dir,
+    GEMINI_API_KEY: undefined,
+  });
+  ensureStateDir();
+  const claim = join(stateDir(), "worker.pid.reclamar-999999");
+  writeFileSync(claim, "999999", "utf8");
+  const old = new Date(Date.now() - 120_000);
+  utimesSync(claim, old, old);
+  const res = runWorker({ ...process.env });
+  assert.equal(res.status, 0);
+  assert.equal(existsSync(claim), false, "el resto reclamado se barrió");
 });
 
 test("worker respeta la instantánea del ítem: con voiceEnabled false no narra aunque su entorno lo tenga activo", () => {

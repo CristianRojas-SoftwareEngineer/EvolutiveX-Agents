@@ -25,7 +25,7 @@ Ejecuta ese comando con la herramienta de shell. Es multiplataforma (Node ya est
 | Borrar una voz clonada       | `narrate-ctl.js voice remove <voz> --yes`                                                    |
 | Limpiar antes de desinstalar | `narrate-ctl.js teardown` (o sigue `/evolutivex-agents:uninstall`)                           |
 
-Tras `status`, resume la salida sin volcar rutas si el usuario no las pidió. `status` no muestra las preferencias, porque la herramienta de shell no recibe los valores de `/config`, pero sí la **voz activa** según el último evento narrado. `say` y `presynth` usan esa misma voz si no reciben `--voice`, e informan de dónde salió. Para desinstalar por completo, sigue el flujo del comando `/evolutivex-agents:uninstall` (ejecuta `teardown`, pregunta por el daemon del motor y desregistra el plugin).
+Tras `status`, resume la salida sin volcar rutas si el usuario no las pidió. `status` no muestra las preferencias, porque la herramienta de shell no recibe los valores de `/config`, pero sí la **voz activa** según el último evento. `say` y `presynth` usan esa misma voz si no reciben `--voice`, e informan de dónde salió. Para desinstalar por completo, sigue el flujo del comando `/evolutivex-agents:uninstall` (ejecuta `teardown`, pregunta por el daemon del motor y desregistra el plugin).
 
 ## Voces
 

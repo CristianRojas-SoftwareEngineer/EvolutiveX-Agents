@@ -3546,12 +3546,14 @@ function readOrUndefined(path) {
 // src/voice/operation-lock.ts
 import {
   mkdirSync as mkdirSync2,
+  readdirSync,
   readFileSync as readFileSync3,
   renameSync as renameSync2,
   rmSync as rmSync2,
+  statSync as statSync2,
   writeFileSync as writeFileSync2
 } from "node:fs";
-import { join as join3 } from "node:path";
+import { basename, join as join3 } from "node:path";
 var LOCK_BUSY_EXIT = 6;
 var depth = 0;
 function withVoiceOperationLock(fn) {
@@ -3577,8 +3579,25 @@ function runNested(fn) {
     depth -= 1;
   }
 }
+var STALE_CLAIM_MS = 6e4;
+function sweepStaleClaims() {
+  const prefix = `${basename(voiceOperationLockPath())}.reclamar-`;
+  try {
+    for (const name of readdirSync(stateDir())) {
+      if (!name.startsWith(prefix)) continue;
+      const dir = join3(stateDir(), name);
+      try {
+        if (Date.now() - statSync2(dir).mtimeMs > STALE_CLAIM_MS)
+          rmSync2(dir, { recursive: true, force: true });
+      } catch {
+      }
+    }
+  } catch {
+  }
+}
 function acquire() {
   ensureStateDir();
+  sweepStaleClaims();
   if (tryCreate()) return true;
   const owner = readOwner();
   if (owner === void 0 || isAlive(owner)) return false;
@@ -3755,7 +3774,7 @@ import {
   unlinkSync as unlinkSync2
 } from "node:fs";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
-import { basename, join as join6, resolve as resolvePath2 } from "node:path";
+import { basename as basename2, join as join6, resolve as resolvePath2 } from "node:path";
 import { homedir as homedir2 } from "node:os";
 
 // src/notifications/types.ts
@@ -4081,7 +4100,7 @@ function getIconPngPath() {
   return join6(brandingDir(), "ai-assistant.png");
 }
 function getBrandingSnoreToastPath() {
-  return join6(brandingDir(), basename(snoreToastProvider.getSnoreToastPath()));
+  return join6(brandingDir(), basename2(snoreToastProvider.getSnoreToastPath()));
 }
 function materializeBrandingAssets() {
   try {
@@ -4308,7 +4327,7 @@ async function dispatch(opts, platform2 = process.platform) {
   return 1;
 }
 var isEntryPoint = typeof process.argv[1] === "string" && ["notification-register.js", "register.ts"].includes(
-  basename(process.argv[1])
+  basename2(process.argv[1])
 ) && fileURLToPath2(import.meta.url) === resolvePath2(process.argv[1]);
 if (isEntryPoint) {
   main().then(
@@ -4380,17 +4399,17 @@ async function diagnoseNotifier(platform2 = process.platform, deps = defaultNoti
 import {
   mkdirSync as mkdirSync4,
   readFileSync as readFileSync7,
-  readdirSync,
+  readdirSync as readdirSync2,
   renameSync as renameSync4,
   rmSync as rmSync5,
-  statSync as statSync2,
+  statSync as statSync3,
   writeFileSync as writeFileSync5
 } from "node:fs";
 import { join as join8 } from "node:path";
 var MAX_AGE_MS = 60 * 60 * 1e3;
 function listPendingIn(dir) {
   try {
-    return readdirSync(dir).filter((f) => f.endsWith(".json") && !f.startsWith(".tmp-")).sort();
+    return readdirSync2(dir).filter((f) => f.endsWith(".json") && !f.startsWith(".tmp-")).sort();
   } catch {
     return [];
   }
@@ -4400,7 +4419,7 @@ function listPending() {
 }
 function listTempFiles() {
   try {
-    return readdirSync(queueDir()).filter((f) => f.startsWith(".tmp-"));
+    return readdirSync2(queueDir()).filter((f) => f.startsWith(".tmp-"));
   } catch {
     return [];
   }
@@ -4521,13 +4540,17 @@ function describeVoice({ voice, source }) {
 async function printStatus() {
   const cfg = loadConfig();
   const notifier = await diagnoseNotifier();
+  const row = (label, value) => `${label.padEnd(18)}${value}`;
   const lines = [
-    `preferencias:   /config \u2192 evolutivex-agents.*`,
-    `voz activa:     ${describeVoice(readActiveVoice())}`,
-    `gemini key:     ${cfg.geminiApiKey ? "configurada" : "ausente"}`,
-    `state dir:      ${stateDir()}`,
-    `notificador:    ${notifier.available ? "disponible" : "no disponible"} (${notifier.detail})`,
-    `notification log: ${notificationLogPath()}`
+    row("preferencias:", "/config \u2192 evolutivex-agents.*"),
+    row("voz activa:", describeVoice(readActiveVoice())),
+    row("gemini key:", cfg.geminiApiKey ? "configurada" : "ausente"),
+    row("state dir:", stateDir()),
+    row(
+      "notificador:",
+      `${notifier.available ? "disponible" : "no disponible"} (${notifier.detail})`
+    ),
+    row("notification log:", notificationLogPath())
   ];
   console.log(lines.join("\n"));
 }

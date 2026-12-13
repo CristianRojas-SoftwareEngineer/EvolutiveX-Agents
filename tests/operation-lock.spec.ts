@@ -10,7 +10,13 @@
 // mismo proceso. State dir aislado.
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { voiceOperationLockPath } from "../src/lib/state-dir.js";
 import {
@@ -106,6 +112,17 @@ test("libera el bloqueo ante una excepción", () => {
       throw new Error("fallo");
     }),
   );
+  assert.equal(existsSync(voiceOperationLockPath()), false);
+});
+
+test("barre una reclamación obsoleta abandonada por un crash anterior", () => {
+  const claim = `${voiceOperationLockPath()}.reclamar-999`;
+  mkdirSync(claim, { recursive: true });
+  const old = new Date(Date.now() - 120_000);
+  utimesSync(claim, old, old);
+  const code = withVoiceOperationLock(() => 0);
+  assert.equal(code, 0);
+  assert.equal(existsSync(claim), false, "el resto reclamado se barrió");
   assert.equal(existsSync(voiceOperationLockPath()), false);
 });
 

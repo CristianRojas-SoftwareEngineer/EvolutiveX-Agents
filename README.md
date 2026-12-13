@@ -108,7 +108,7 @@ El plugin puede narrar con **tu propia voz**, clonada con el motor (requiere AI 
 - **Activación:** el clonado pre-sintetiza los seis anuncios con la voz nueva y luego indica elegir `custom` en `/config` → `evolutivex-agents.voice`. El plugin nunca activa una voz por su cuenta; el cambio se oye desde el siguiente evento.
 - **Costo de cambiar de voz:** cada voz tiene sus propios anuncios (seis síntesis, una sola vez) y la primera síntesis con otra voz tarda algo más mientras el daemon la carga.
 - **Sin fallback:** si la voz activa no existe (por ejemplo, `custom` sin clonar) o su valor no es una de las opciones, `SessionStart` lo avisa y la narración falla con el remedio en `worker.log`, en lugar de sonar otra voz. Si la voz no existe, no tiene sus anuncios o su nombre no es válido, el worker te lo notifica además en el escritorio, una vez por problema. Con la voz ausente y el daemon parado, `SessionStart` arranca el daemon precalentando `default` para que puedas clonar o pre-sintetizar; la narración sigue pidiendo la voz elegida.
-- **A demanda:** `narrate-ctl say` y `presynth` aceptan `--voice <voz>`; sin él usan la voz activa del último evento narrado, que `status` muestra.
+- **A demanda:** `narrate-ctl say` y `presynth` aceptan `--voice <voz>`; sin él usan la voz activa según el último evento, que `status` muestra.
 
 ### Transcript enriquecido (`/config`)
 
@@ -224,7 +224,7 @@ Ver modelo de amenazas completo en [SECURITY.md](SECURITY.md). La skill `/evolut
 ## Desarrollo
 
 ```bash
-npm install        # dependencias de dev (typescript, esbuild)
+npm install        # dependencias de dev (typescript, esbuild, eslint, prettier)
 npm run typecheck  # verificación de tipos
 npm run build      # compila src/ → plugins/evolutivex-agents/dist/ (commitear dist/ del plugin)
 npm run check-dist # verifica dist/ y vendor/ sincronizados con src/ y las reglas de arquitectura (el hook no contiene código de entrega; las notificaciones no contienen src/voice/)
