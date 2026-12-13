@@ -10,11 +10,11 @@ import sonarjs from "eslint-plugin-sonarjs";
 export default tseslint.config(
   {
     ignores: [
-      "dist/",
+      "plugins/evolutivex-agents/dist/",
       "node_modules/",
       "tests/.build/",
       "*.mjs",
-      ".claude-plugin/types/",
+      "plugins/evolutivex-agents/.claude-plugin/types/",
     ],
   },
   js.configs.recommended,
@@ -22,7 +22,7 @@ export default tseslint.config(
   // El transcript enriquecido corre en el sandbox de function hooks: no puede
   // importar módulos de Node ni código de fuera de su carpeta.
   {
-    files: ["src/transcript/**"],
+    files: ["plugins/evolutivex-agents/src/transcript/**"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -31,7 +31,7 @@ export default tseslint.config(
             {
               group: ["node:*", "../*"],
               message:
-                "src/transcript/ corre en el sandbox de Claude Code: solo puede importar módulos de su propia carpeta.",
+                "plugins/evolutivex-agents/src/transcript/ corre en el sandbox de Claude Code: solo puede importar módulos de su propia carpeta.",
             },
           ],
         },
@@ -43,7 +43,7 @@ export default tseslint.config(
   // y onAppend). Solo esta regla de sonarjs; el plugin es una dependencia de
   // desarrollo y no se distribuye.
   {
-    files: ["src/**"],
+    files: ["src/**", "plugins/evolutivex-agents/src/**"],
     plugins: { sonarjs },
     rules: { "sonarjs/cognitive-complexity": ["error", 15] },
   },

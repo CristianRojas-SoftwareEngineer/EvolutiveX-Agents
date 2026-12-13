@@ -67,7 +67,7 @@ export async function diagnoseNotifier(
       detail:
         registro === "registered"
           ? "SnoreToast presente; registro AUMID al día"
-          : `SnoreToast presente; registro AUMID ${registro} (se reconcilia en el próximo SessionStart)`,
+          : `SnoreToast presente; registro AUMID ${registro} (ejecuta notification-register --install para repararlo)`,
     };
   }
   if (platform === "darwin") {

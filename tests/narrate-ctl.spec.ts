@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // La superficie que invoca la skill: cada subcomando de narrate-ctl como
-// subproceso real sobre dist/narrate-ctl.js (check-dist garantiza que dist/
+// subproceso real sobre plugins/evolutivex-agents/dist/narrate-ctl.js (check-dist garantiza que ese dist/
 // refleja src/), con el state dir redirigido a un temporal vía env vars del SO
 // anfitrión. El test de status fija por contrato que las claves jamás se
 // imprimen y que las preferencias no se muestran (viven en /config). Cubre
@@ -17,7 +17,7 @@
 // y remove) contra un CLI falso programable por comando.
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -26,12 +26,18 @@ import {
   writeFileSync,
 } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { ENGINE_VERSION, makeTempDir, removeDir } from "./helpers.js";
+import {
+  ENGINE_VERSION,
+  PLUGIN_DIST,
+  makeTempDir,
+  removeDir,
+} from "./helpers.js";
 import { diagnoseNotifier } from "../src/notifications/notifier-diagnostic.js";
+import { readRegistrationState } from "../src/notifications/register.js";
 import type { NotifierDiagnosticDeps } from "../src/notifications/notifier-diagnostic.js";
 import { ANNOUNCEMENTS } from "../src/voice/message/static-announcements.js";
 
-const CTL = join(process.cwd(), "dist", "narrate-ctl.js");
+const CTL = join(PLUGIN_DIST, "narrate-ctl.js");
 
 let stateBase: string;
 
@@ -1175,4 +1181,62 @@ test("voice clone libera el bloqueo aunque el motor falle", () => {
       );
     },
   );
+});
+
+test("teardown con argumentos sale con 2 sin tocar el state dir", () => {
+  seedActiveVoice("custom");
+  const res = runCtl(["teardown", "extra"]);
+  assert.equal(res.status, 2);
+  assert.match(res.stderr, /Uso: teardown/);
+  assert.equal(existsSync(join(pluginStateDir(), "active-voice")), true);
+});
+
+test("teardown vacía la cola, detiene el worker y borra el state dir", async (t) => {
+  // En Windows, teardown revoca el registro AUMID real: solo se ejercita si
+  // no hay un registro presente que preservar en esta máquina.
+  if (
+    process.platform === "win32" &&
+    (await readRegistrationState()).status !== "absent"
+  ) {
+    t.skip("hay un registro AUMID real en esta máquina");
+    return;
+  }
+  const queue = join(pluginStateDir(), "queue");
+  mkdirSync(queue, { recursive: true });
+  writeFileSync(
+    join(queue, "0000000000001-000000-0000000001-pendient.json"),
+    JSON.stringify({ payload: { hook_event_name: "Stop" }, voice: "custom" }),
+  );
+  seedActiveVoice("custom");
+
+  const sleeper = spawn(
+    process.execPath,
+    ["-e", "setTimeout(() => {}, 30000)"],
+    { windowsHide: true, stdio: "ignore" },
+  );
+  const exited = new Promise<number | null>((resolve) =>
+    sleeper.once("exit", (code) => resolve(code)),
+  );
+  try {
+    assert.ok(sleeper.pid);
+    writeFileSync(join(pluginStateDir(), "worker.pid"), `${sleeper.pid}\n`);
+    const res = runCtl(["teardown"], { APPDATA: stateBase });
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stdout, /cola de narración vaciada/);
+    assert.match(res.stdout, /state dir eliminado/);
+    assert.equal(existsSync(pluginStateDir()), false);
+    const code = await Promise.race([
+      exited,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+    ]);
+    assert.notEqual(code, null, "el worker simulado debería haber terminado");
+  } finally {
+    if (sleeper.pid) {
+      try {
+        process.kill(sleeper.pid);
+      } catch {
+        // Ya terminó.
+      }
+    }
+  }
 });

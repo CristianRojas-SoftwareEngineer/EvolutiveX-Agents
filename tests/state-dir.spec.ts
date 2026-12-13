@@ -23,6 +23,7 @@ import {
   voiceOperationLockPath,
   customDisplayNamePath,
   voiceProblemPath,
+  brandingDir,
 } from "../src/lib/state-dir.js";
 import { fakePlatform, withEnv, makeTempDir, removeDir } from "./helpers.js";
 
@@ -99,6 +100,7 @@ test("las rutas derivadas cuelgan del state dir con sus nombres fijos", () => {
     voiceOperationLockPath(),
     join(stateDir(), "voice-operation.lock"),
   );
+  assert.equal(brandingDir(), join(stateDir(), "branding"));
 });
 
 test("ensureStateDir crea el directorio (recursivo) y devuelve su ruta", () => {

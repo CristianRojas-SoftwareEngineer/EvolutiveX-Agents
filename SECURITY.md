@@ -6,8 +6,8 @@ EvolutiveX Agents está en desarrollo activo pre-1.0. Solo la última versión p
 
 | Versión | Soportada |
 | ------- | --------- |
-| 0.1.x   | ✅        |
-| < 0.1.0 | ❌        |
+| 0.3.x   | ✅        |
+| < 0.3.0 | ❌        |
 
 ## Cómo reportar una vulnerabilidad
 
@@ -30,7 +30,7 @@ El plugin es un cliente delgado que corre dentro de la sesión de Claude Code de
 
 ### Qué se persiste, dónde y con qué permisos
 
-- El _state dir_ por SO (`%LOCALAPPDATA%\evolutivex-agents` en Windows, `${XDG_STATE_HOME:-~/.local/state}/evolutivex-agents` en Linux, `~/Library/Application Support/evolutivex-agents` en macOS) contiene `worker.pid` (el lock del worker), `queue/` (cola de payloads de narración, cada uno con el nombre de la voz con que narrarlo), `worker.log` y su rotación `worker.log.1`, `active-voice` (caché con el nombre de la voz activa, derivada de `/config`), `custom-display-name` (el nombre de presentación que el usuario dio a su voz `custom`, solo para mostrarlo), `voice-problem.json` (el último problema de voz notificado: solo un nombre de voz y una razón del motor) y, mientras dura una operación manual de voz, `voice-operation.lock` (un directorio con el PID de su dueño). Las preferencias viven en el `userConfig` del plugin y la API key en el entorno: **ninguna se guarda aquí**.
+- El _state dir_ por SO (`%LOCALAPPDATA%\evolutivex-agents` en Windows, `${XDG_STATE_HOME:-~/.local/state}/evolutivex-agents` en Linux, `~/Library/Application Support/evolutivex-agents` en macOS) contiene `worker.pid` (el lock del worker), `queue/` (cola de payloads de narración, cada uno con el nombre de la voz con que narrarlo), `worker.log` y su rotación `worker.log.1`, `active-voice` (caché con el nombre de la voz activa, derivada de `/config`), `custom-display-name` (el nombre de presentación que el usuario dio a su voz `custom`, solo para mostrarlo), `voice-problem.json` (el último problema de voz notificado: solo un nombre de voz y una razón del motor), `notification.log` y su rotación (registro de entregas de toasts), y, mientras dura una operación manual de voz, `voice-operation.lock` (un directorio con el PID de su dueño). Solo en Windows y solo si el usuario registró el AUMID, `branding/` guarda copias estables de los iconos y de SnoreToast a las que apuntan el Registro y el `.lnk` (nunca a la carpeta versionada del plugin), y `narrate-ctl teardown` lo elimina al desinstalar. Las preferencias viven en el `userConfig` del plugin y la API key en el entorno: **ninguna se guarda aquí**.
 - El clonado de voz es local: el plugin entrega al motor la **ruta** de la referencia (o le pide grabar del micrófono) y el motor guarda solo la huella del timbre en su propio almacén. El plugin **no copia, mueve ni borra la referencia**, no manipula audio y no guarda rutas de referencia: de una voz solo conoce su nombre, que es lo único que viaja en `userConfig`, la cola y `active-voice`, y el nombre de presentación de `custom`. Ningún audio sale de la máquina.
 - El canal de notificaciones de escritorio muestra extractos locales del evento (preview del prompt, herramienta/pregunta o último mensaje del asistente, truncados) en el centro de notificaciones del sistema operativo local. **Nunca envía datos por red**.
 - La API key se lee únicamente de la variable de entorno `GEMINI_API_KEY` y vive en memoria durante la generación.
@@ -54,5 +54,5 @@ El plugin es un cliente delgado que corre dentro de la sesión de Claude Code de
 
 ### Cadena de suministro
 
-- El plugin se distribuye clonando el repo con `dist/` y `vendor/` **commiteados**; lo que ejecutas es el JS del árbol de git. El CI verifica en cada push a una rama que `dist/` y `vendor/` coinciden exactamente con la compilación de `src/` (`npm run check-dist`); el pre-commit lo regenera al commitear y el checklist de release lo vuelve a comprobar. De este modo el fuente publicado y el artefacto ejecutado no pueden divergir sin que el pipeline falle.
-- No requiere **`npm install` en la máquina del usuario final**: los bundles de `dist/` son autocontenidos (usan la stdlib de Node, `fetch` nativo y empaquetan `commander` y `node-notifier` junto con los binarios redistribuibles de `vendor/`; ver `NOTICE`). Las dependencias de construcción y verificación van fijadas por `package-lock.json`.
+- El plugin se distribuye clonando el repo con `plugins/evolutivex-agents/dist/` y `plugins/evolutivex-agents/vendor/` **commiteados** (el paquete del plugin no lleva `package.json` propio, así que Claude Code no ejecuta instalación de dependencias al instalarlo); lo que ejecutas es el JS del árbol de git. El CI verifica en cada push a una rama que esos directorios —y las copias de `LICENSE` y `NOTICE` dentro del paquete— coinciden exactamente con la compilación de `src/` y con la raíz (`npm run check-dist`); el pre-commit lo regenera al commitear y el checklist de release lo vuelve a comprobar. De este modo el fuente publicado y el artefacto ejecutado no pueden divergir sin que el pipeline falle.
+- No requiere **`npm install` en la máquina del usuario final**: los bundles de `plugins/evolutivex-agents/dist/` son autocontenidos (usan la stdlib de Node, `fetch` nativo y empaquetan `commander` y `node-notifier` junto con los binarios redistribuibles de `plugins/evolutivex-agents/vendor/`; ver `NOTICE`). Las dependencias de construcción y verificación van fijadas por `package-lock.json` del workspace.

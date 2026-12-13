@@ -7,9 +7,17 @@
 // Helper de registro de AUMID (Application User Model ID) en Windows.
 // Entry point CLI standalone, opt-in, idempotente.
 import { Command } from "commander";
-import { existsSync, readFileSync, unlinkSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+} from "node:fs";
 import { fileURLToPath } from "node:url";
 import { basename, join, resolve as resolvePath } from "node:path";
+import { brandingDir } from "../lib/state-dir.js";
 import { resolvePluginRoot } from "./event-image-paths.js";
 import { readRegistry, writeRegistry, deleteRegistry } from "./registry.js";
 import type { RegistryState } from "./registry.js";
@@ -50,7 +58,8 @@ export function getLnkPath(): string {
   );
 }
 
-export function getIconIcoPath(): string {
+/** Icono `.ico` tal como viene en el paquete del plugin (origen de la copia). */
+export function getSourceIconIcoPath(): string {
   return join(
     resolvePluginRoot(),
     "assets",
@@ -59,13 +68,53 @@ export function getIconIcoPath(): string {
   );
 }
 
-export function getIconPngPath(): string {
+/** Icono `.png` tal como viene en el paquete del plugin (origen de la copia). */
+export function getSourceIconPngPath(): string {
   return join(
     resolvePluginRoot(),
     "assets",
     "notifications",
     "ai-assistant.png",
   );
+}
+
+/**
+ * Ruta registrada del `.ico`: la copia estable en `stateDir()/branding/`, no
+ * la carpeta versionada del plugin, para que el Registro y el `.lnk`
+ * sobrevivan a `claude plugin update` y a la purga de la versión anterior.
+ */
+export function getIconIcoPath(): string {
+  return join(brandingDir(), "ai-assistant.ico");
+}
+
+/** Ruta registrada del `.png`: la copia estable en `stateDir()/branding/`. */
+export function getIconPngPath(): string {
+  return join(brandingDir(), "ai-assistant.png");
+}
+
+/** Copia estable del ejecutable de SnoreToast al que apunta el `.lnk`. */
+export function getBrandingSnoreToastPath(): string {
+  return join(brandingDir(), basename(snoreToastProvider.getSnoreToastPath()));
+}
+
+/**
+ * Materializa los activos de branding en `stateDir()/branding/` desde el
+ * paquete del plugin. Nunca lanza: devuelve el error para componer el paso.
+ */
+function materializeBrandingAssets():
+  { ok: true } | { ok: false; error: string } {
+  try {
+    mkdirSync(brandingDir(), { recursive: true });
+    copyFileSync(getSourceIconIcoPath(), getIconIcoPath());
+    copyFileSync(getSourceIconPngPath(), getIconPngPath());
+    copyFileSync(
+      snoreToastProvider.getSnoreToastPath(),
+      getBrandingSnoreToastPath(),
+    );
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
 }
 
 // Índice del frame 32×32 en `ai-assistant.ico` (orden: 0=16, 1=32, …, 5=256).
@@ -89,7 +138,8 @@ export interface RegistrationState {
 /**
  * Consulta el estado del registro AUMID y del `.lnk` sin escribir nada ni
  * producir salida. `absent`: ni registro ni `.lnk`; `registered`: ambos al día
- * con la carpeta del plugin en ejecución; `partial`: cualquier otro caso.
+ * con los activos de branding en `stateDir()/branding/`; `partial`: cualquier
+ * otro caso.
  */
 export async function readRegistrationState(): Promise<RegistrationState> {
   const iconIcoPath = getIconIcoPath();
@@ -150,12 +200,16 @@ export async function ensureRegistered(): Promise<EnsureRegisteredResult> {
   const iconIcoPath = getIconIcoPath();
   const iconUriPath = getIconPngPath();
 
-  if (!existsSync(iconIcoPath)) {
+  if (!existsSync(getSourceIconIcoPath())) {
     return {
       ok: false,
       step: "icon",
-      error: `Icono no encontrado en ${iconIcoPath}`,
+      error: `Icono no encontrado en ${getSourceIconIcoPath()}`,
     };
+  }
+  const materialized = materializeBrandingAssets();
+  if (!materialized.ok) {
+    return { ok: false, step: "icon", error: materialized.error };
   }
 
   const state = await readRegistrationState();
@@ -180,7 +234,7 @@ export async function ensureRegistered(): Promise<EnsureRegisteredResult> {
     try {
       await snoreToastProvider.installSnoreToastShortcut(
         LNK_FILENAME,
-        snoreToastProvider.getSnoreToastPath(),
+        getBrandingSnoreToastPath(),
         AUMID,
         getLnkPath(),
         buildIconLocation(iconIcoPath),
@@ -248,6 +302,16 @@ export async function uninstallAction(): Promise<number> {
     return 1;
   }
 
+  try {
+    rmSync(brandingDir(), { recursive: true, force: true });
+    process.stdout.write(`Eliminado branding: ${brandingDir()}\n`);
+  } catch (err) {
+    process.stderr.write(
+      `Error eliminando branding: ${(err as Error).message}\n`,
+    );
+    return 1;
+  }
+
   process.stdout.write(
     `Reversión completa. SnoreToast volverá a firmar como "SnoreToast" hasta el próximo --install.\n`,
   );
@@ -264,7 +328,7 @@ export async function statusAction(): Promise<number> {
   const { registry } = state;
   if (state.status === "absent") {
     process.stdout.write(
-      "not registered. Ejecuta `node dist/notification-register.js --install` para habilitar el branding en Windows\n",
+      'not registered. Ejecuta `node "${CLAUDE_PLUGIN_ROOT}/dist/notification-register.js" --install` para habilitar el branding en Windows\n',
     );
   } else if (state.status === "registered") {
     process.stdout.write(

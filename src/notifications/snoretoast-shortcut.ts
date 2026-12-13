@@ -31,17 +31,6 @@ export function getSnoreToastPath(): string {
   if (existsSync(vendored)) {
     return vendored;
   }
-  const fromNodeModules = join(
-    root,
-    "node_modules",
-    "node-notifier",
-    "vendor",
-    "snoreToast",
-    `snoretoast-x${suffix}.exe`,
-  );
-  if (existsSync(fromNodeModules)) {
-    return fromNodeModules;
-  }
   throw new Error(`SnoreToast no encontrado en ${vendored}`);
 }
 

@@ -16,6 +16,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts", "build.mjs", "test.mjs"],
-  "exclude": ["src/transcript/**"]
+  "include": ["src/**/*.ts", "tests/**/*.ts", "build.mjs", "test.mjs"]
 }

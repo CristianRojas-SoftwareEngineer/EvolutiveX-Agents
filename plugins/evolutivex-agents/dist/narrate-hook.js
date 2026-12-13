@@ -172,8 +172,10 @@ function writeActiveVoice(voice) {
   const path = activeVoicePath();
   const tmpPath = `${path}.${process.pid}.tmp`;
   try {
+    const current = readOrUndefined(path);
+    if (current === voice) return;
+    if (current === void 0 && voice === DEFAULT_VOICE) return;
     ensureStateDir();
-    if (readOrUndefined(path) === voice) return;
     writeFileSync2(tmpPath, `${voice}
 `, "utf8");
     renameSync2(tmpPath, path);

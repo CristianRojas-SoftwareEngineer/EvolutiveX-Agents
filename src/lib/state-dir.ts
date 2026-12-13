@@ -10,9 +10,12 @@
 // rotación worker.log.1, active-voice (caché de la voz activa que escriben los
 // hooks para narrate-ctl), custom-display-name (nombre de presentación de la
 // voz personalizada), voice-problem.json (último problema de voz avisado por
-// el worker) y voice-operation.lock (exclusión entre operaciones manuales de
-// voz). Las preferencias viven en el userConfig del plugin y la
-// API key en el entorno: ninguna se guarda aquí.
+// el worker), voice-operation.lock (exclusión entre operaciones manuales de
+// voz) y, solo en Windows y solo tras el registro opt-in del AUMID, `branding/`
+// (copias estables de los iconos y de SnoreToast a las que apuntan el Registro
+// y el `.lnk`, para no depender de la carpeta versionada del plugin). Las
+// preferencias viven en el userConfig del plugin y la API key en el entorno:
+// ninguna se guarda aquí.
 import { homedir, platform } from "node:os";
 import { join } from "node:path";
 import { mkdirSync } from "node:fs";
@@ -88,4 +91,13 @@ export function voiceProblemPath(): string {
 /** Directorio de exclusión entre operaciones manuales de voz. */
 export function voiceOperationLockPath(): string {
   return join(stateDir(), "voice-operation.lock");
+}
+
+/**
+ * Copias estables de los activos de branding de Windows (iconos y SnoreToast).
+ * El registro AUMID y el `.lnk` apuntan aquí, nunca a la carpeta versionada
+ * del plugin, para sobrevivir a las actualizaciones sin reconciliación.
+ */
+export function brandingDir(): string {
+  return join(stateDir(), "branding");
 }

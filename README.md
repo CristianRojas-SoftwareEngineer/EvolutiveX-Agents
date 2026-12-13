@@ -2,7 +2,7 @@
 
 Plugin de [Claude Code](https://code.claude.com) que **narra por voz** la actividad de la sesión usando [AI Voice-InterConnector](https://github.com/CristianRojas-SoftwareEngineer/AI-Voice-InterConnector) y emite **notificaciones de escritorio nativas** (toasts silenciosos con icono por evento). Al final de cada turno (y en anuncios relevantes) escuchas un mensaje conversacional corto y recibes un aviso visual independiente del motor de voz. Opcionalmente, el **transcript enriquecido** muestra en cada bloque del transcript su hora de inicio, su duración y contadores en vivo.
 
-> **Beta 0.2.1, solo en español.** Verificado en Windows 11; Linux y macOS son experimentales. Si algo falla, repórtalo con la [plantilla de issue](https://github.com/CristianRojas-SoftwareEngineer/EvolutiveX-Agents/issues/new?template=bug_report.md).
+> **Beta 0.3.0, solo en español.** Verificado en Windows 11; Linux y macOS son experimentales. Si algo falla, repórtalo con la [plantilla de issue](https://github.com/CristianRojas-SoftwareEngineer/EvolutiveX-Agents/issues/new?template=bug_report.md).
 
 - **Automático**: disparado por hooks; sin intervención del modelo ni tuya.
 - **No intrusivo**: nunca bloquea ni retrasa el turno; los canales de voz y
@@ -32,6 +32,31 @@ El comando de instalación guía todo el proceso: detecta tu SO, instala el bina
 
 ---
 
+## Actualización y desinstalación
+
+**Actualizar.** El marketplace de este repo no activa el auto-update por defecto (ese comportamiento es solo de los marketplaces oficiales de Anthropic). Para recibir las nuevas versiones sin pedirlas, actívalo una vez en `/plugin` → pestaña **Marketplaces** → `EvolutiveX-Agents` → **Enable auto-update**; la sesión en curso mantiene la versión cargada y la nueva se aplica con `/reload-plugins` o en la próxima sesión. Para actualizar a mano en cualquier momento:
+
+```bash
+claude plugin update evolutivex-agents@EvolutiveX-Agents
+```
+
+**Desinstalar.** El comando guiado silencia la sesión, detiene el worker, revoca el registro AUMID de Windows si estaba registrado, borra el _state dir_ (cola, logs, caché de voz y `branding/`), pregunta si también quieres detener el daemon del motor —que es un componente independiente y no se toca por defecto— y desregistra el plugin:
+
+```text
+/evolutivex-agents:uninstall
+```
+
+Equivalente a mano, en este orden:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" teardown
+claude plugin uninstall evolutivex-agents@EvolutiveX-Agents
+# Opcional: quitar también el marketplace registrado
+claude plugin marketplace remove EvolutiveX-Agents
+```
+
+---
+
 ## Cómo funciona
 
 El plugin se integra via **hooks de Claude Code** y consume la **CLI pública** de AI Voice-InterConnector (`ai-voice-interconnector` en el `PATH`). No hay código compartido ni dependencias de build.
@@ -47,7 +72,7 @@ Todas las rutas narran con la **voz activa** de `/config` (`default` si no está
 
 El modo `local` (por defecto) es 100 % offline y determinista. El modo `llm` (opt-in con `GEMINI_API_KEY`) parafrasea el último mensaje del asistente vía Gemini.
 
-El **transcript enriquecido** es la tercera funcionalidad y no usa el motor de voz: es un módulo de _function hooks_ (`dist/transcript.js`, declarado en `modules` de `hooks/hooks.json`) que Claude Code ejecuta en su propio sandbox, sin Node ni sistema de archivos. Envuelve los bloques compatibles del transcript en un recuadro con su hora de inicio y, cuando está disponible, la duración del trabajo y quién lo hizo (🧠 modelo, 🔧 herramienta o comando, 👤 usuario, 🔌 hooks); añade la hora al Spinner y a TurnDuration y mantiene contadores en vivo mientras corre una herramienta. El diálogo `AskUserQuestion` lleva solo la hora, sin recuadro; los grupos vacíos o con alguna llamada sin identificador se dejan al render nativo. Está **desactivado por defecto**.
+El **transcript enriquecido** es la tercera funcionalidad y no usa el motor de voz: es un módulo de _function hooks_ (`plugins/evolutivex-agents/dist/transcript.js`, declarado en `modules` de `plugins/evolutivex-agents/hooks/hooks.json`) que Claude Code ejecuta en su propio sandbox, sin Node ni sistema de archivos. Envuelve los bloques compatibles del transcript en un recuadro con su hora de inicio y, cuando está disponible, la duración del trabajo y quién lo hizo (🧠 modelo, 🔧 herramienta o comando, 👤 usuario, 🔌 hooks); añade la hora al Spinner y a TurnDuration y mantiene contadores en vivo mientras corre una herramienta. El diálogo `AskUserQuestion` lleva solo la hora, sin recuadro; los grupos vacíos o con alguna llamada sin identificador se dejan al render nativo. Está **desactivado por defecto**.
 
 ---
 
@@ -104,20 +129,20 @@ Una funcionalidad es **opt-out** (activa por defecto) solo si no altera ni inter
 
 ### Notificaciones de escritorio (CLI y branding Windows)
 
-El canal visual se ejecuta desde `dist/notification-hook.js` para los eventos `UserPromptSubmit`, `PreToolUse` (`AskUserQuestion`), `PostToolUse` (`TaskUpdate` con `status: "in_progress"` → `TaskInProgress`), `SubagentStart`, `SubagentStop`, `Stop`, `StopFailure`, `SessionStart`, `SessionEnd`, `PermissionRequest`, `TaskCreated` y `TaskCompleted`. Por defecto los hooks emiten toasts **silenciosos** con el icono específico del evento bajo `assets/notifications/events/` y el AUMID `EvolutiveX.Agents`.
+El canal visual se ejecuta desde `plugins/evolutivex-agents/dist/notification-hook.js` para los eventos `UserPromptSubmit`, `PreToolUse` (`AskUserQuestion`), `PostToolUse` (`TaskUpdate` con `status: "in_progress"` → `TaskInProgress`), `SubagentStart`, `SubagentStop`, `Stop`, `StopFailure`, `SessionStart`, `SessionEnd`, `PermissionRequest`, `TaskCreated` y `TaskCompleted`. Por defecto los hooks emiten toasts **silenciosos** con el icono específico del evento bajo `plugins/evolutivex-agents/assets/notifications/events/` y el AUMID `EvolutiveX.Agents`.
 
-- **Despacho desanclado:** el hook solo decide qué notificación corresponde y la despacha a `dist/notification-deliver.js`, un proceso desanclado que entrega el toast. Así el hook termina en milisegundos aunque el backend del sistema tarde (SnoreToast espera a que el toast expire), y `SessionEnd` no se cancela con `Hook cancelled`.
+- **Despacho desanclado:** el hook solo decide qué notificación corresponde y la despacha a `plugins/evolutivex-agents/dist/notification-deliver.js`, un proceso desanclado que entrega el toast. Así el hook termina en milisegundos aunque el backend del sistema tarde (SnoreToast espera a que el toast expire), y `SessionEnd` no se cancela con `Hook cancelled`.
 - **`notification.log`:** cada entrega deja una línea (evento, resultado, duración y error) en el _state dir_, con la misma rotación que `worker.log`; un despacho fallido queda registrado como `dispatch_failed`. `narrate-ctl status` muestra su ruta y la disponibilidad del notificador.
-- **Linux:** el notificador es el `notify-send` del sistema (`libnotify-bin` en Debian/Ubuntu, `libnotify` en Fedora/Arch); el plugin no lo trae. En Windows y macOS los binarios van en `vendor/`.
-- **Registro AUMID en Windows:** el plugin lo reconcilia solo en cada `SessionStart`, antes de mostrar el toast, para que siga apuntando a la carpeta de la versión instalada tras actualizar; `notification-register.js --install` sigue disponible como paso manual.
+- **Linux:** el notificador es el `notify-send` del sistema (`libnotify-bin` en Debian/Ubuntu, `libnotify` en Fedora/Arch); el plugin no lo trae. En Windows y macOS los binarios van en `plugins/evolutivex-agents/vendor/`.
+- **Registro AUMID en Windows:** `--install` materializa los iconos y el ejecutable de SnoreToast en `branding/` del _state dir_ y apunta el Registro y el `.lnk` a esas copias estables, invariantes entre versiones, para que una actualización del plugin no lo invalide; `notification-register.js --install` sigue disponible como paso manual de reparación.
 
 - **Avisos de problemas de voz:** el worker de narración emite además, por el mismo despachador, una notificación con el remedio cuando la voz activa no existe, no tiene sus anuncios o su nombre no es válido, una sola vez por problema.
 - **Control del canal:** `/config` → `evolutivex-agents.notificationsEnabled`.
-- **CLI manual (`dist/notification-cli.js`):** conserva todas las opciones (`--event-type`, `--message`, `--title`, `--sound`, `--silent`, `--stdin-json`, `--app-id`, `--icon`):
+- **CLI manual (`plugins/evolutivex-agents/dist/notification-cli.js`):** conserva todas las opciones (`--event-type`, `--message`, `--title`, `--sound`, `--silent`, `--stdin-json`, `--app-id`, `--icon`):
   ```bash
   node "${CLAUDE_PLUGIN_ROOT}/dist/notification-cli.js" --event-type Stop --message "Listo"
   ```
-- **Branding en Windows (`dist/notification-register.js`):** registra el AUMID `EvolutiveX.Agents` y el acceso directo `EvolutiveX-Agents.lnk` en el Menú Inicio:
+- **Branding en Windows (`plugins/evolutivex-agents/dist/notification-register.js`):** registra el AUMID `EvolutiveX.Agents` y el acceso directo `EvolutiveX-Agents.lnk` en el Menú Inicio:
   ```bash
   node "${CLAUDE_PLUGIN_ROOT}/dist/notification-register.js" --install
   node "${CLAUDE_PLUGIN_ROOT}/dist/notification-register.js" --status
@@ -201,16 +226,16 @@ Ver modelo de amenazas completo en [SECURITY.md](SECURITY.md). La skill `/evolut
 ```bash
 npm install        # dependencias de dev (typescript, esbuild)
 npm run typecheck  # verificación de tipos
-npm run build      # compila src/ → dist/ (commitear dist/)
-npm run check-dist # verifica dist/ sincronizado con src/ y las reglas de arquitectura (el hook no contiene código de entrega; las notificaciones no contienen src/voice/)
+npm run build      # compila src/ → plugins/evolutivex-agents/dist/ (commitear dist/ del plugin)
+npm run check-dist # verifica dist/ y vendor/ sincronizados con src/ y las reglas de arquitectura (el hook no contiene código de entrega; las notificaciones no contienen src/voice/)
 npm test           # suite de Node (tests/*.spec.ts con node --test, sin framework externo)
-npm run test:transcript  # tests del transcript enriquecido (src/transcript/*.test.ts, kit oficial)
-npx tsc -p src/transcript  # tipos del transcript enriquecido (sandbox de function hooks)
+npm run test:transcript  # tests del transcript enriquecido (plugins/evolutivex-agents/src/transcript/*.test.ts, kit oficial)
+npx tsc -p plugins/evolutivex-agents/src/transcript  # tipos del transcript enriquecido (sandbox de function hooks)
 ```
 
-`npm run test:transcript` compila `dist/` y ejecuta `claude plugin test .`, que prueba el módulo `dist/transcript.js` con el kit oficial `claude-code/testing` en un entorno como el de los hooks reales; requiere el CLI de Claude Code instalado. Recorre todos los `*.test.ts` del plugin, por eso los tests de Node usan el sufijo `.spec.ts`.
+`npm run test:transcript` compila `plugins/evolutivex-agents/dist/` y ejecuta `claude plugin test ./plugins/evolutivex-agents`, que prueba el módulo `plugins/evolutivex-agents/dist/transcript.js` con el kit oficial `claude-code/testing` en un entorno como el de los hooks reales; requiere el CLI de Claude Code instalado. Recorre todos los `*.test.ts` del paquete del plugin, por eso los tests de Node usan el sufijo `.spec.ts`.
 
-`npx tsc -p src/transcript` usa los tipos de la API de _function hooks_ que Claude Code genera en `.claude-plugin/types/` (no versionados) al cargar el plugin con `claude --plugin-dir .`; sin ellos no puede ejecutarse, por eso no forma parte de CI.
+`npx tsc -p plugins/evolutivex-agents/src/transcript` usa los tipos de la API de _function hooks_ que Claude Code genera en `plugins/evolutivex-agents/.claude-plugin/types/` (no versionados) al cargar el paquete del plugin con `claude --plugin-dir ./plugins/evolutivex-agents`; sin ellos no puede ejecutarse, por eso no forma parte de CI.
 
 ### Reglas del nombre del plugin
 
@@ -223,15 +248,16 @@ Validación local (mismo gate que CI):
 
 ```bash
 claude plugin validate --strict .
+claude plugin validate --strict ./plugins/evolutivex-agents
 ```
 
 ### Distribución
 
-`dist/` **se commitea**: los plugins se instalan clonando el repo, así que el JS compilado debe estar en el árbol para que los hooks funcionen sin paso de build.
+El paquete distribuible vive en `plugins/evolutivex-agents/` y **no lleva `package.json` propio**: Claude Code copia solo ese directorio al instalar, así que no ejecuta `npm ci` sobre las dependencias de desarrollo del workspace. `plugins/evolutivex-agents/dist/` y `vendor/` **se commitean** (igual que las copias de `LICENSE` y `NOTICE` que `build.mjs` sincroniza desde la raíz): los plugins se instalan clonando el repo, así que el JS compilado debe estar en el árbol para que los hooks funcionen sin paso de build.
 
 ### CI
 
-CircleCI (`.circleci/config.yml`): `check-dist`, `lint`, `format:check`, `typecheck` y `test` en Linux; `check-dist`, `typecheck` y `test` en Windows/macOS; `validate-manifest` (manifiestos, nombre del plugin y módulo de _function hooks_ `dist/transcript.js`, cuyos hooks y llamadas también analiza `claude plugin validate --strict`, más `npm run test:transcript` con el CLI fijado).
+CircleCI (`.circleci/config.yml`): `check-dist`, `lint`, `format:check`, `typecheck` y `test` en Linux; `check-dist`, `typecheck` y `test` en Windows/macOS; `validate-manifest` (manifiestos, nombre del plugin, invariantes de empaquetado y módulo de _function hooks_ `plugins/evolutivex-agents/dist/transcript.js`, cuyos hooks y llamadas también analiza `claude plugin validate --strict`, más `npm run test:transcript` con el CLI fijado).
 
 ---
 

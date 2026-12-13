@@ -1,6 +1,6 @@
 {
   "name": "evolutivex-agents",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Plugin de Claude Code: narración por voz con AI Voice-InterConnector, notificaciones de escritorio nativas y transcript enriquecido opt-in.",
@@ -18,7 +18,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node test.mjs",
-    "test:transcript": "node build.mjs && claude plugin test .",
+    "test:transcript": "node build.mjs && claude plugin test ./plugins/evolutivex-agents",
     "prepare": "git config core.hooksPath .githooks"
   },
   "devDependencies": {

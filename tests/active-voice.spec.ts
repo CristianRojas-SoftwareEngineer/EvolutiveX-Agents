@@ -9,6 +9,7 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
+  existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -35,6 +36,12 @@ afterEach(() => {
 });
 
 test("sin caché, readActiveVoice devuelve default con origen default", () => {
+  assert.deepEqual(readActiveVoice(), { voice: "default", source: "default" });
+});
+
+test("writeActiveVoice(default) sin caché previa no crea el state dir", () => {
+  writeActiveVoice("default");
+  assert.equal(existsSync(dirname(activeVoicePath())), false);
   assert.deepEqual(readActiveVoice(), { voice: "default", source: "default" });
 });
 

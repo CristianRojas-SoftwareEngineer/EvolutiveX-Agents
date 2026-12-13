@@ -15,6 +15,12 @@ import pkg from "../package.json" with { type: "json" };
 /** Versión del motor verificada por el plugin (fuente única: package.json). */
 export const ENGINE_VERSION: string = pkg.engine.aiVoiceInterConnector;
 
+/** Raíz del paquete del plugin dentro del workspace (cwd = raíz del repo). */
+export const PLUGIN_ROOT = join(process.cwd(), "plugins", "evolutivex-agents");
+
+/** Directorio `dist/` compilado del paquete del plugin. */
+export const PLUGIN_DIST = join(PLUGIN_ROOT, "dist");
+
 /**
  * Redefine process.platform (os.platform() lo refleja). Permite ejercitar las
  * tres ramas por SO de state-dir.ts y resolve-cli.ts en cualquier máquina.

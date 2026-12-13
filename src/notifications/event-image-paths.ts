@@ -9,14 +9,19 @@ import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * Resuelve la raíz del plugin tanto al ejecutarse desde `dist/*.js` como
- * desde `src/notifications/*.ts` o `tests/.build/*.js`.
+ * Resuelve la raíz del paquete del plugin (`plugins/evolutivex-agents/`)
+ * tanto al ejecutarse desde `plugins/evolutivex-agents/dist/*.js` como desde
+ * `src/notifications/*.ts` o `tests/.build/*.js` en el workspace.
  */
 export function resolvePluginRoot(metaUrl: string = import.meta.url): string {
   let dir = dirname(fileURLToPath(metaUrl));
   for (let i = 0; i < 4; i++) {
     if (existsSync(join(dir, "assets", "notifications"))) {
       return dir;
+    }
+    const packagedRoot = join(dir, "plugins", "evolutivex-agents");
+    if (existsSync(join(packagedRoot, "assets", "notifications"))) {
+      return packagedRoot;
     }
     const parent = resolvePath(dir, "..");
     if (parent === dir) break;

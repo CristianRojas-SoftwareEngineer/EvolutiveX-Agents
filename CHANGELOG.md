@@ -6,13 +6,23 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [No publicado]
 
+## [0.3.0] — 2026-12-13
+
+### Añadido
+
+- Desinstalación guiada con `/evolutivex-agents:uninstall` y el subcomando `narrate-ctl teardown`: vacía la cola de narración, detiene al worker si sigue vivo, revoca el registro AUMID de Windows si estaba registrado, borra el _state dir_ y desregistra el plugin, preguntando antes si se desea detener también el daemon del motor (un componente independiente que no se toca por defecto).
+- Metadatos de distribución en el manifiesto del plugin (`license`, `homepage`, `repository` e `icon`).
+
 ### Cambiado
 
+- El paquete distribuible del plugin vive ahora en `plugins/evolutivex-agents/` (con `src/transcript/` dentro, para el kit oficial de pruebas), separado del workspace de desarrollo: Claude Code ya no copia `src/`, `tests/` ni `docs/` al caché ni ejecuta `npm ci` sobre las dependencias de desarrollo al instalar o actualizar (el caché por versión baja de ~80 MB a ~7 MB). `build.mjs` compila y verifica (`--check`) `dist/`, `vendor/` y las copias de `LICENSE` y `NOTICE` dentro del paquete, y el job `validate-manifest` de CircleCI valida ambos manifiestos y los invariantes de empaquetado (sincronía de versión e identidad, ausencia de `package.json` en el plugin y presencia de `LICENSE`/`NOTICE`).
+- El registro AUMID de Windows ya no se reconcilia en cada `SessionStart`: `--install` materializa los iconos y el ejecutable de SnoreToast en `branding/` del _state dir_ y el Registro y el `.lnk` apuntan a esas copias estables, invariantes entre versiones, en lugar de a la carpeta versionada del plugin.
 - Sincronizado con AI Voice-InterConnector v0.45.0, que pasa a ser la versión verificada. `speech say` reproduce ahora el audio mientras el motor lo sintetiza (la voz empieza en torno a 1,2 s en lugar de esperar a la síntesis completa) y su `--json` añade `first_audio_ms` y `stalls`, que el plugin tolera y no lee. El plazo de `speech say` pasa de 30 s más 0,4 s por carácter (hasta 230 s) a 30 s más 0,1 s por carácter (hasta 80 s), recalibrado con una medición con el motor publicado. Verificado contra AI Voice-InterConnector v0.45.0.
 
 ### Corregido
 
 - Transcript enriquecido: los grupos de herramientas vacíos o con alguna llamada sin identificador se delegan al render nativo, evitando excepciones y tiempos compartidos entre grupos distintos.
+- `writeActiveVoice` ya no crea el _state dir_ solo para escribir la voz `default` cuando aún no hay caché, de modo que una limpieza no se deshace al terminar el turno en que se ejecutó.
 
 ## [0.2.1] — 2026-11-05
 
@@ -74,7 +84,8 @@ Primera beta pública, solo en español. Verificado contra **AI Voice-InterConne
 - Plantilla de reporte de errores en `.github/ISSUE_TEMPLATE/bug_report.md`.
 - Licencia MPL-2.0.
 
-[No publicado]: https://github.com/CristianRojas-SoftwareEngineer/EvolutiveX-Agents/compare/v0.2.1...HEAD
+[No publicado]: https://github.com/CristianRojas-SoftwareEngineer/EvolutiveX-Agents/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/CristianRojas-SoftwareEngineer/EvolutiveX-Agents/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/CristianRojas-SoftwareEngineer/EvolutiveX-Agents/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/CristianRojas-SoftwareEngineer/EvolutiveX-Agents/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/CristianRojas-SoftwareEngineer/EvolutiveX-Agents/releases/tag/v0.1.0

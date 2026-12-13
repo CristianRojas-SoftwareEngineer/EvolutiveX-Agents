@@ -5,5 +5,5 @@ if [ $? -ne 0 ]; then
     echo "[pre-commit] Build failed, aborting commit."
     exit 1
 fi
-git add dist/ vendor/
-echo "[pre-commit] dist/ and vendor/ updated and staged."
+git add plugins/evolutivex-agents/dist/ plugins/evolutivex-agents/vendor/ plugins/evolutivex-agents/LICENSE plugins/evolutivex-agents/NOTICE
+echo "[pre-commit] plugin dist/, vendor/, LICENSE and NOTICE updated and staged."

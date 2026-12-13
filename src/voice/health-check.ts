@@ -42,7 +42,7 @@ import {
   parseVoiceList,
 } from "./voice.js";
 
-// Presupuesto de SessionStart (timeout 30 s en hooks/hooks.json): un deadline
+// Presupuesto de SessionStart (timeout 30 s en plugins/evolutivex-agents/hooks/hooks.json): un deadline
 // global de 28 s acota cada consulta al motor (doctor ≤20 s, daemon status
 // ≤5 s, voice list ≤2 s), de modo que ninguna supera el tiempo restante y
 // queda margen para arrancar Node, drenar stdin y resolver el CLI.

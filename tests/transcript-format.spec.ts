@@ -14,7 +14,7 @@ import {
   formatClockTime,
   formatDuration,
   formatRunning,
-} from "../src/transcript/format.js";
+} from "../plugins/evolutivex-agents/src/transcript/format.js";
 
 const at = (h: number, m: number, s: number) =>
   new Date(2026, 0, 15, h, m, s).getTime();

@@ -4,7 +4,7 @@
 // Copyright (c) 2026 Cristián Rojas Arredondo.
 // SPDX-License-Identifier: MPL-2.0
 
-// Hook de SessionStart (dist/health-check.js) como subproceso real, con un CLI
+// Hook de SessionStart (plugins/evolutivex-agents/dist/health-check.js) como subproceso real, con un CLI
 // `ai-voice-interconnector` falso en el PATH parametrizado por caso: `doctor
 // --json` con su exit y payload (contrato vigente del motor: reporte con failed/checks o
 // objeto de error), y `daemon status --json` con su exit y payload (running/
@@ -24,9 +24,15 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { ENGINE_VERSION, makeTempDir, removeDir, waitFor } from "./helpers.js";
+import {
+  ENGINE_VERSION,
+  PLUGIN_DIST,
+  makeTempDir,
+  removeDir,
+  waitFor,
+} from "./helpers.js";
 
-const HEALTH = join(process.cwd(), "dist", "health-check.js");
+const HEALTH = join(PLUGIN_DIST, "health-check.js");
 
 let stateBase: string;
 

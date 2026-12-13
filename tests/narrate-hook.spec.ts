@@ -4,11 +4,12 @@
 // Copyright (c) 2026 Cristián Rojas Arredondo.
 // SPDX-License-Identifier: MPL-2.0
 
-// El launcher real (dist/narrate-hook.js) como subproceso, con el state dir
+// El launcher real (plugins/evolutivex-agents/dist/narrate-hook.js) como subproceso, con el state dir
 // redirigido a un temporal vía env vars del SO anfitrión: con la voz apagada
 // en /config vacía la cola pendiente y no lanza el worker; con la voz activa
-// encola el payload anotado con la voz de /config; en ambos casos escribe la
-// caché de la voz activa. Nunca escribe en stdout.
+// encola el payload anotado con la voz de /config y escribe la caché de la voz
+// activa (salvo `default` sin caché previa, que ya es el valor implícito y no
+// crea el directorio). Nunca escribe en stdout.
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -20,9 +21,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { makeTempDir, removeDir } from "./helpers.js";
+import { PLUGIN_DIST, makeTempDir, removeDir } from "./helpers.js";
 
-const HOOK = join(process.cwd(), "dist", "narrate-hook.js");
+const HOOK = join(PLUGIN_DIST, "narrate-hook.js");
 
 let stateBase: string;
 
@@ -70,10 +71,8 @@ test("con la voz apagada vacía la cola y no lanza el worker", async () => {
   // Un worker lanzado escribiría worker.pid al arrancar: se le da margen.
   await new Promise((resolve) => setTimeout(resolve, 500));
   assert.equal(existsSync(join(pluginStateDir(), "worker.pid")), false);
-  assert.equal(
-    readFileSync(join(pluginStateDir(), "active-voice"), "utf8"),
-    "default\n",
-  );
+  // `default` sin caché previa es el valor implícito: no se crea el archivo.
+  assert.equal(existsSync(join(pluginStateDir(), "active-voice")), false);
 });
 
 test("encola el payload anotado con la voz de /config y escribe la caché", () => {

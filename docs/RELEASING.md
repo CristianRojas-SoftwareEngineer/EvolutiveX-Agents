@@ -1,6 +1,6 @@
 # Proceso de release
 
-Cómo se corta y publica una versión de **EvolutiveX Agents**. El proceso es deliberadamente más simple que el del motor ([AI-Voice-InterConnector/docs/RELEASING.md](https://github.com/CristianRojas-SoftwareEngineer/AI-Voice-InterConnector/blob/main/docs/RELEASING.md)): aquí no hay CI de publicación ni artefactos binarios por plataforma — el plugin se distribuye clonando el repo con `dist/` y `vendor/` commiteados, y **el release es un tag de git precedido por este checklist**. El CI de CircleCI corre en cada push como verificación continua (no participa del corte); el marketplace de plugins de Claude Code resuelve las versiones desde los tags del repo.
+Cómo se corta y publica una versión de **EvolutiveX Agents**. El proceso es deliberadamente más simple que el del motor ([AI-Voice-InterConnector/docs/RELEASING.md](https://github.com/CristianRojas-SoftwareEngineer/AI-Voice-InterConnector/blob/main/docs/RELEASING.md)): aquí no hay CI de publicación ni artefactos binarios por plataforma — el paquete del plugin vive en `plugins/evolutivex-agents/` y se distribuye clonando el repo con su `dist/` y `vendor/` commiteados, y **el release es un tag de git precedido por este checklist**. El CI de CircleCI corre en cada push como verificación continua (no participa del corte); Claude Code calcula la versión publicada desde `version` en `plugins/evolutivex-agents/.claude-plugin/plugin.json` en la rama del marketplace, en sincronía obligatoria con `package.json` y `CHANGELOG.md` (el tag fija la trazabilidad del corte y permite fijar la fuente con `#vX.Y.Z`).
 
 ## Tabla de contenidos
 
@@ -20,8 +20,8 @@ Cómo se corta y publica una versión de **EvolutiveX Agents**. El proceso es de
 
 - Versionado Semántico, tags `vX.Y.Z`.
 - La versión vive en **dos archivos que deben coincidir siempre**:
-  `package.json` y `.claude-plugin/plugin.json`. Un release con los dos números
-  distintos es un release inválido.
+  `package.json` y `plugins/evolutivex-agents/.claude-plugin/plugin.json`, y debe existir su sección `## [X.Y.Z]` en `CHANGELOG.md`. Un release con los números
+  distintos es un release inválido; el job `validate-manifest` lo verifica.
 - El versionado es **independiente del motor**: cada proyecto numera según su
   propia historia, y lo que se sincroniza entre ambos es el lanzamiento, no el
   número. Durante el tramo pre-1.0 el plugin publica sus versiones intermedias
@@ -46,25 +46,26 @@ Antes de empezar el checklist, en `main` debe estar todo en verde:
 En orden; cada paso asume el anterior.
 
 1. **Bump de versión doble**: actualizar `version` en `package.json` **y** en
-   `.claude-plugin/plugin.json` al mismo `X.Y.Z`.
+   `plugins/evolutivex-agents/.claude-plugin/plugin.json` al mismo `X.Y.Z`.
 2. **Cortar la sección del changelog**: en `CHANGELOG.md`, renombrar
    `## [No publicado]` a `## [X.Y.Z] — AAAA-MM-DD` y dejar la entrada lista
    (incluidas la versión del motor contra la que se verificó, ver la sección
    de sincronización, y el sistema operativo en que pasó el smoke test). Crear una nueva sección `## [No publicado]` vacía encima
    y actualizar las referencias de enlaces del pie.
-3. **Verificar `dist/` y `vendor/`** (el pre-commit hook los regenera automáticamente al commitear):
+3. **Verificar `plugins/evolutivex-agents/dist/` y `plugins/evolutivex-agents/vendor/`** (el pre-commit hook los regenera automáticamente al commitear, junto con las copias de `LICENSE` y `NOTICE` del paquete):
    ```bash
    npm run check-dist
    npm run typecheck
    npm test
    ```
-   `check-dist` en verde es obligatorio: lo que ejecutan los usuarios es el `dist/` y `vendor/` del árbol de git.
-   El hook en `.githooks/pre-commit` corre `npm run build` y staggea `dist/` y `vendor/` en cada commit, así que no
+   `check-dist` en verde es obligatorio: lo que ejecutan los usuarios es el `plugins/evolutivex-agents/dist/` y `vendor/` del árbol de git.
+   El hook en `.githooks/pre-commit` corre `npm run build` y staggea `plugins/evolutivex-agents/dist/`, `vendor/`, `LICENSE` y `NOTICE` en cada commit, así que no
    hace falta invocarlo manualmente.
    La identidad pública del plugin se verifica aparte, con el mismo gate que el CI
    (job `validate-manifest`):
    ```bash
    claude plugin validate --strict .
+   claude plugin validate --strict ./plugins/evolutivex-agents
    ```
    Este paso es el que detecta un `name` de plugin que Anthropic reserva (p. ej. el
    prefijo `claude-`) o que no es kebab-case, requisitos del marketplace de Claude.ai
@@ -86,15 +87,14 @@ En orden; cada paso asume el anterior.
    de Claude Code y verificar, con el motor **instalado desde sus artefactos
    publicados** (no desde su árbol de desarrollo):
    - narración de **todas** las superficies del contrato de voz (los cinco hooks
-     de voz registrados en `hooks/hooks.json`: `UserPromptSubmit`, `Stop`,
+     de voz registrados en `plugins/evolutivex-agents/hooks/hooks.json`: `UserPromptSubmit`, `Stop`,
      `SubagentStop`, `StopFailure` y `Notification`) en modo `local` (sin
      clave) y con `Stop` en modo `llm` (con `GEMINI_API_KEY` definida); no
      basta con `Stop` — una superficie no probada puede liberarse con un bug;
    - emisión de toasts silenciosos del canal de notificaciones de escritorio
-     (`dist/notification-hook.js`, que despacha a `dist/notification-deliver.js`)
-     y registro idempotente del AUMID en Windows (`dist/notification-register.js
---install` y `--status`), que `SessionStart` reconcilia solo tras actualizar
-     el plugin; cada entrega deja su línea en `notification.log`, y el hook de
+     (`plugins/evolutivex-agents/dist/notification-hook.js`, que despacha a `plugins/evolutivex-agents/dist/notification-deliver.js`)
+     y registro idempotente del AUMID en Windows (`plugins/evolutivex-agents/dist/notification-register.js
+--install` y `--status`), cuyas rutas apuntan a copias estables en `branding/` del _state dir_ y sobreviven a las actualizaciones del plugin sin reconciliación; cada entrega deja su línea en `notification.log`, y el hook de
      `SessionEnd` termina en menos de 500 ms (un `/exit` real no muestra
      `Hook cancelled`);
    - las preferencias en `/config` → `evolutivex-agents.*`: apagar
@@ -121,9 +121,7 @@ En orden; cada paso asume el anterior.
    git tag vX.Y.Z
    git push origin main vX.Y.Z
    ```
-   El tag es el punto de no retorno: el marketplace de plugins resuelve la
-   versión desde los tags del repo, así que a partir del push del tag los
-   usuarios pueden instalar exactamente ese estado.
+   El tag es el punto de no retorno: la versión publicada la gobierna `version` en `plugins/evolutivex-agents/.claude-plugin/plugin.json` en la rama del marketplace (en sincronía con `package.json` y `CHANGELOG.md`), así que a partir del push los usuarios pueden instalar exactamente ese estado; el tag fija su trazabilidad y permite fijar la fuente con `#vX.Y.Z`.
 
 ## Sincronización con un release del motor
 
@@ -181,7 +179,7 @@ $MOTOR_VERSION = "v" + (Get-Content "$PLUGIN_DEV\package.json" | ConvertFrom-Jso
 $ENGINE_ROOT = "C:\ruta\a\AI-Voice-InterConnector"
 
 # Atajo para invocar la CLI de control compilada.
-function narrate-ctl { node "$PLUGIN_E2E\dist\narrate-ctl.js" @args }
+function narrate-ctl { node "$PLUGIN_E2E\plugins\evolutivex-agents\dist\narrate-ctl.js" @args }
 ```
 
 Notas de contrato que el runbook asume (verificado en código fuente):
@@ -202,7 +200,7 @@ Notas de contrato que el runbook asume (verificado en código fuente):
   rotación de `worker.log`.
 - `worker.log` (en `$STATE_DIR`) registra **solo errores** de narración, no qué
   proveedor se usó; la distinción `local` vs `llm` se verifica **por audible**.
-  El CI verifica en cada push que `dist/` es la compilación de `src/`
+  El CI verifica en cada push que `plugins/evolutivex-agents/dist/` es la compilación de `src/`
   (`npm run check-dist`), no solo en el pre-commit.
 - **Versión instalada vs. `$MOTOR_VERSION`**: `ai-voice-interconnector version`
   imprime la versión del motor con o sin el prefijo `v`; contrasta quitando
@@ -294,8 +292,8 @@ if (-not (Test-Path $PLUGIN_E2E)) {
   git clone "$PLUGIN_DEV" $PLUGIN_E2E
 }
 # Comprobación: el dist/ compilado existe (es lo que ejecutan los hooks).
-Test-Path "$PLUGIN_E2E\dist\narrate-ctl.js"
-Test-Path "$PLUGIN_E2E\dist\notification-hook.js"
+Test-Path "$PLUGIN_E2E\plugins\evolutivex-agents\dist\narrate-ctl.js"
+Test-Path "$PLUGIN_E2E\plugins\evolutivex-agents\dist\notification-hook.js"
 ```
 
 #### Paso 4 — Comprobación base (sin sesión de Claude)
@@ -304,9 +302,9 @@ Valida el pipeline TTS + daemon y el canal de notificaciones de escritorio de fo
 
 ```powershell
 narrate-ctl status                    # preferencias: /config → evolutivex-agents.*; gemini key: ausente
-node "$PLUGIN_E2E\dist\notification-register.js" --install
-node "$PLUGIN_E2E\dist\notification-register.js" --status
-node "$PLUGIN_E2E\dist\notification-cli.js" --event-type SessionStart --message "Prueba visual E2E" --silent
+node "$PLUGIN_E2E\plugins\evolutivex-agents\dist\notification-register.js" --install
+node "$PLUGIN_E2E\plugins\evolutivex-agents\dist\notification-register.js" --status
+node "$PLUGIN_E2E\plugins\evolutivex-agents\dist\notification-cli.js" --event-type SessionStart --message "Prueba visual E2E" --silent
 # La clave es la cadena "daemon"; "stopped" con exit 0 no es error; un exit 1/5 sí lo es: el sondeo falló (ver paso 2).
 ai-voice-interconnector daemon status --json | ConvertFrom-Json | ForEach-Object { $_.daemon -eq "running" }
 narrate-ctl say "Prueba de audio local"
@@ -315,7 +313,7 @@ narrate-ctl say "Prueba de audio local"
 
 #### Paso 5 — Verificación completa por superficie del contrato (audible y visual)
 
-Cada ítem deja el entorno en la condición indicada, dispara la narración y los toasts de escritorio, y **escucha y observa** el resultado. El plugin registra **cinco hooks de narración** (vía `dist/narrate-hook.js`) y **doce perfiles de notificación de escritorio** (vía `dist/notification-hook.js`, ver `hooks/hooks.json`). En voz, solo `Stop` cambia entre modos (única ruta dinámica que enruta al LLM); las otras cuatro superficies reproducen siempre su aviso pre-sintetizado, en `local` y en `llm` por igual. El smoke test debe ejercitar **las cinco superficies de voz** en modo `local`, confirmar los toasts visuales silenciosos y, en `llm`, verificar que `Stop` se oye distinto (parafraseado) y que el resto suena idéntico a `local`.
+Cada ítem deja el entorno en la condición indicada, dispara la narración y los toasts de escritorio, y **escucha y observa** el resultado. El plugin registra **cinco hooks de narración** (vía `plugins/evolutivex-agents/dist/narrate-hook.js`) y **doce perfiles de notificación de escritorio** (vía `plugins/evolutivex-agents/dist/notification-hook.js`, ver `plugins/evolutivex-agents/hooks/hooks.json`). En voz, solo `Stop` cambia entre modos (única ruta dinámica que enruta al LLM); las otras cuatro superficies reproducen siempre su aviso pre-sintetizado, en `local` y en `llm` por igual. El smoke test debe ejercitar **las cinco superficies de voz** en modo `local`, confirmar los toasts visuales silenciosos y, en `llm`, verificar que `Stop` se oye distinto (parafraseado) y que el resto suena idéntico a `local`.
 
 ```powershell
 # Lanzar Claude Code con el plugin del clon limpio (se abre por ítem).
@@ -494,7 +492,7 @@ Confirmado el smoke test de la Fase 2, se ejecuta el [Checklist de release](#che
 Select-String -Path "$PLUGIN_DEV\package.json","$PLUGIN_DEV\README.md","$PLUGIN_DEV\docs\INTEGRATION.md","$PLUGIN_DEV\CHANGELOG.md" `
   -Pattern ($MOTOR_VERSION -replace '^v','')
 
-# 2. Bump de versión doble a X.Y.Z en package.json y .claude-plugin/plugin.json.
+# 2. Bump de versión doble a X.Y.Z en package.json y plugins/evolutivex-agents/.claude-plugin/plugin.json.
 $V = Read-Host "Versión del plugin (ej. 0.2.0)"
 (Get-Content "$PLUGIN_DEV\package.json") `
   -replace '(?<="version":\s*")[^"]+', $V | Set-Content "$PLUGIN_DEV\package.json"
@@ -505,7 +503,7 @@ Select-String -Path "$PLUGIN_DEV\package.json","$PLUGIN_DEV\.claude-plugin\plugi
 
 # 3. Cortar el changelog: editar CHANGELOG.md manualmente.
 
-# 4. Verificar dist/ y la identidad publica del plugin.
+# 4. Verificar plugins/evolutivex-agents/dist/ y la identidad publica del plugin.
 Push-Location $PLUGIN_DEV
 npm run check-dist
 npm run typecheck
@@ -513,6 +511,7 @@ npm test
 # Mismo gate que el job validate-manifest del CI: rechaza los nombres de plugin
 # reservados por Anthropic y los que no son kebab-case.
 claude plugin validate --strict .
+claude plugin validate --strict ./plugins/evolutivex-agents
 Pop-Location
 
 # 5. Verificar referencias cruzadas con el motor.
@@ -546,10 +545,24 @@ git ls-remote --tags origin "v$V"
 # Comprobación: el tag está publicado.
 git ls-remote --tags https://github.com/CristianRojas-SoftwareEngineer/EvolutiveX-Agents "v$V"
 
-# 2. Si el changelog del motor menciona el plugin, confirmar que el enlace
+# 2. Actualización desde la versión previa (con la versión anterior aún
+#    instalada en esta máquina):
+#      claude plugin update evolutivex-agents@EvolutiveX-Agents
+#    Comprobación: `claude plugin list` muestra la versión nueva, el directorio
+#    de caché de la versión nueva no contiene `node_modules/` (el paquete del
+#    plugin no lleva `package.json` propio) y, en Windows,
+#    `node "${CLAUDE_PLUGIN_ROOT}/dist/notification-register.js" --status`
+#    sigue en `registered` sin reconciliación alguna.
+
+# 3. Desinstalación limpia (en la máquina o clon de prueba):
+#      /evolutivex-agents:uninstall
+#    Comprobación: `claude plugin list` ya no muestra el plugin, el _state dir_
+#    no existe y, en Windows, el registro AUMID quedó revocado.
+
+# 4. Si el changelog del motor menciona el plugin, confirmar que el enlace
 #    apunta al tag correcto.
 Select-String -Path "$ENGINE_ROOT\CHANGELOG.md" -Pattern "Agent[ -]Voice-InterConnector"
 
-# 3. Actualizar ROADMAP.md: retirar las direcciones cerradas y añadir las que
+# 5. Actualizar ROADMAP.md: retirar las direcciones cerradas y añadir las que
 #    surjan de este release.
 ```

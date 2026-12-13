@@ -13,8 +13,10 @@
 // nombre propio es un nombre de presentación (`--display-name`). La API key se lee
 // del entorno. No participa en el flujo de hooks.
 //
-// Uso: node dist/narrate-ctl.js <comando> [args]
+// Uso: node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" <comando> [args]
 //   status                                  muestra el estado y la voz activa (sin revelar las claves)
+//   teardown                                limpia la cola, detiene el worker, revoca el
+//                                           branding de Windows y borra el state dir
 //   say [--voice <nombre>] "<texto>"        narra un texto a demanda vía ai-voice-interconnector
 //                                           (el texto puede empezar por guion; tras `--`, todo es texto)
 //   presynth [--voice <nombre>] [--force]   pre-sintetiza los anuncios estáticos con la voz
@@ -29,9 +31,15 @@
 //
 // Las operaciones `voice *` exigen la versión mínima del motor; `voice clone`,
 // `voice remove` y `presynth` se excluyen entre sí con voice-operation.lock.
+import { readFileSync, rmSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { loadConfig } from "./lib/config.js";
-import { notificationLogPath, stateDir } from "./lib/state-dir.js";
+import {
+  notificationLogPath,
+  stateDir,
+  workerPidPath,
+} from "./lib/state-dir.js";
+import { isAlive, killProcessTree } from "./lib/process.js";
 import { resolveCli, runCli } from "./voice/resolve-cli.js";
 import { ANNOUNCEMENTS } from "./voice/message/static-announcements.js";
 import { readActiveVoice } from "./voice/active-voice.js";
@@ -51,6 +59,8 @@ import {
 } from "./voice/voice.js";
 import { normalizeVoiceName } from "./lib/voice-name.js";
 import { diagnoseNotifier } from "./notifications/notifier-diagnostic.js";
+import { uninstallAction } from "./notifications/register.js";
+import { clearQueue } from "./voice/queue.js";
 import {
   UNEXPECTED_RESPONSE_MESSAGE,
   engineFailure,
@@ -554,6 +564,48 @@ function runPresynth(rest: string[]): number {
   return presynth(voice, parsed.values.force === true);
 }
 
+/**
+ * Limpieza completa previa a desinstalar el plugin: vacía la cola pendiente,
+ * detiene al worker si sigue vivo (para que ningún proceso en vuelo vuelva a
+ * escribir en el state dir), revoca el registro AUMID de Windows y borra el
+ * state dir. Idempotente; nunca toca el daemon ni los datos del motor.
+ */
+async function runTeardown(rest: string[]): Promise<number> {
+  if (rest.length > 0) {
+    console.error("Uso: teardown");
+    return 2;
+  }
+  clearQueue();
+  console.log("cola de narración vaciada");
+
+  let owner: number;
+  try {
+    owner = Number.parseInt(readFileSync(workerPidPath(), "utf8").trim(), 10);
+  } catch {
+    owner = NaN;
+  }
+  if (Number.isInteger(owner) && owner > 0 && isAlive(owner)) {
+    killProcessTree(owner);
+    console.log(`worker detenido (pid ${owner})`);
+  }
+
+  let exitCode = 0;
+  if (process.platform === "win32") {
+    exitCode = await uninstallAction();
+  }
+
+  try {
+    rmSync(stateDir(), { recursive: true, force: true });
+    console.log(`state dir eliminado: ${stateDir()}`);
+  } catch (err) {
+    console.error(
+      `No se pudo eliminar el state dir: ${(err as Error).message}`,
+    );
+    exitCode = exitCode === 0 ? 1 : exitCode;
+  }
+  return exitCode;
+}
+
 async function main(): Promise<number> {
   const [cmd, ...rest] = process.argv.slice(2);
   switch (cmd) {
@@ -565,6 +617,8 @@ async function main(): Promise<number> {
       return runSay(rest);
     case "presynth":
       return runPresynth(rest);
+    case "teardown":
+      return runTeardown(rest);
     case "voice":
       return runVoice(rest);
     default:

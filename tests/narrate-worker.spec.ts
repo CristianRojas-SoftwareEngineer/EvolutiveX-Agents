@@ -9,7 +9,7 @@
 // ventana de inactividad, que registra en voice-problem.json el problema de voz
 // avisado y lo borra tras una narración correcta, y que rota worker.log por
 // tamaño y antigüedad. Las notificaciones de escritorio se desactivan. Usa
-// dist/narrate-worker.js como subproceso real con un CLI falso y state dir
+// plugins/evolutivex-agents/dist/narrate-worker.js como subproceso real con un CLI falso y state dir
 // aislado.
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -31,9 +31,9 @@ import {
   workerLogPath,
   workerPidPath,
 } from "../src/lib/state-dir.js";
-import { withEnv, makeTempDir, removeDir } from "./helpers.js";
+import { PLUGIN_DIST, withEnv, makeTempDir, removeDir } from "./helpers.js";
 
-const WORKER = join(process.cwd(), "dist", "narrate-worker.js");
+const WORKER = join(PLUGIN_DIST, "narrate-worker.js");
 
 let restoreDirs: string[] = [];
 let restoreEnv: () => void;

@@ -1,4 +1,4 @@
-// src/transcript/session.ts
+// plugins/evolutivex-agents/src/transcript/session.ts
 var MAIN = "main";
 var agentOf = (e) => e.agentId ?? MAIN;
 var isUserOrigin = (origin) => origin?.kind === "composer" || origin?.kind === "bridge";
@@ -19,7 +19,7 @@ var session = {
 };
 var getActiveTaskLabel = () => session.todoActiveLabel ?? [...taskRegistry.values()].find((t) => t.status === "in_progress" && t.label)?.label ?? null;
 
-// src/transcript/guard.ts
+// plugins/evolutivex-agents/src/transcript/guard.ts
 var FAILURE_LIMIT = 3;
 var streaks = /* @__PURE__ */ new Map();
 var disabled = false;
@@ -92,7 +92,7 @@ function belowStream(stream) {
   return Object.assign(gen, { result: stream.result });
 }
 
-// src/transcript/format.ts
+// plugins/evolutivex-agents/src/transcript/format.ts
 function formatClockTime(ms) {
   const date = new Date(ms);
   let h = date.getHours();
@@ -119,7 +119,7 @@ function formatRunning(ms) {
   return (s < 10 ? `${s}s` : formatDuration(s * 1e3)) + "\u2026";
 }
 
-// src/transcript/timing-store.ts
+// plugins/evolutivex-agents/src/transcript/timing-store.ts
 var RETENTION_DAYS = 30;
 var MAX_STORE_BYTES = 3670016;
 var DAY_PREFIX = "days/";
@@ -232,7 +232,7 @@ async function flush($) {
   }
 }
 
-// src/transcript/live-clock.ts
+// plugins/evolutivex-agents/src/transcript/live-clock.ts
 var clock;
 var TICK_MARGIN_MS = 20;
 var COUNTER_EXPIRY_MS = 3e3;
@@ -277,7 +277,7 @@ function scheduleClock($) {
   };
 }
 
-// src/transcript/lifecycle.ts
+// plugins/evolutivex-agents/src/transcript/lifecycle.ts
 var PRUNE_MS = 36e5;
 var DRAWN_DOORS = /* @__PURE__ */ new Set([
   "prompt",
@@ -558,7 +558,7 @@ async function onAppend($, e, next) {
   return next(e);
 }
 
-// src/transcript/resolver.ts
+// plugins/evolutivex-agents/src/transcript/resolver.ts
 function awaitsAnotherCall(calls) {
   const ids = new Set(calls.map((c) => c.tool_use_id));
   return [...lastCall.values()].some((id) => ids.has(id));
@@ -640,7 +640,7 @@ var RESOLVER = {
   })
 };
 
-// src/transcript/render.ts
+// plugins/evolutivex-agents/src/transcript/render.ts
 function trackExpandedView(e) {
   if (e.component === "UserMessage" && isUserOrigin(e.props.origin) && !e.props.from && !e.props.task) {
     session.expandedView = Boolean(e.props.isExpanded);
@@ -777,7 +777,7 @@ async function withTurnDuration($, e, next) {
   });
 }
 
-// src/transcript/index.ts
+// plugins/evolutivex-agents/src/transcript/index.ts
 function register(on, options) {
   if (options.enhancedTranscript !== true) return;
   for (const component of [

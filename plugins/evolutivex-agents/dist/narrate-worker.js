@@ -745,6 +745,10 @@ function resolvePluginRoot(metaUrl = import.meta.url) {
     if (existsSync2(join5(dir, "assets", "notifications"))) {
       return dir;
     }
+    const packagedRoot = join5(dir, "plugins", "evolutivex-agents");
+    if (existsSync2(join5(packagedRoot, "assets", "notifications"))) {
+      return packagedRoot;
+    }
     const parent = resolvePath(dir, "..");
     if (parent === dir) break;
     dir = parent;

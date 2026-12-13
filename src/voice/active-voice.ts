@@ -30,8 +30,13 @@ export function writeActiveVoice(voice: string): void {
   const path = activeVoicePath();
   const tmpPath = `${path}.${process.pid}.tmp`;
   try {
+    const current = readOrUndefined(path);
+    if (current === voice) return;
+    // Sin caché previa, `default` ya es el valor implícito: no crear el
+    // directorio solo para escribirlo (así un teardown no se deshace al
+    // terminar el turno en el que se ejecutó).
+    if (current === undefined && voice === DEFAULT_VOICE) return;
     ensureStateDir();
-    if (readOrUndefined(path) === voice) return;
     writeFileSync(tmpPath, `${voice}\n`, "utf8");
     renameSync(tmpPath, path);
   } catch {

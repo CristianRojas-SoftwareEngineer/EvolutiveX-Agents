@@ -4,13 +4,14 @@
 // Copyright (c) 2026 Cristián Rojas Arredondo.
 // SPDX-License-Identifier: MPL-2.0
 
-// Contrato de ejecución de hooks/hooks.json: los hooks de notificaciones son
+// Contrato de ejecución de plugins/evolutivex-agents/hooks/hooks.json: los hooks de notificaciones son
 // visuales y van `async`, salvo SessionEnd, que es síncrono con `timeout: 3`
 // (Claude Code lo cancela si tarda más; por eso el hook solo despacha).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PLUGIN_ROOT } from "./helpers.js";
 
 interface HookEntry {
   type: string;
@@ -24,7 +25,7 @@ interface HooksFile {
 }
 
 const hooksFile = JSON.parse(
-  readFileSync(join(process.cwd(), "hooks", "hooks.json"), "utf8"),
+  readFileSync(join(PLUGIN_ROOT, "hooks", "hooks.json"), "utf8"),
 ) as HooksFile;
 
 function notificationHooks(): Array<{ event: string; hook: HookEntry }> {

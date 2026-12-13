@@ -10,7 +10,7 @@
 // comparación con la versión mínima del motor. Sin motor ni disco.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import manifest from "../.claude-plugin/plugin.json" with { type: "json" };
+import manifest from "../plugins/evolutivex-agents/.claude-plugin/plugin.json" with { type: "json" };
 import {
   CUSTOM_VOICE,
   FACTORY_VOICES,

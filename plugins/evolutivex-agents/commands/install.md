@@ -176,7 +176,7 @@ La voz se guarda como `custom`, la única voz propia; `--display-name` (opcional
    node "${CLAUDE_PLUGIN_ROOT}/dist/notification-register.js" --status
    ```
 
-   El plugin además reconcilia este registro automáticamente en cada `SessionStart` en Windows (por ejemplo, tras actualizar el plugin), así que este paso manual solo hace falta para repararlo a mano o comprobar su estado.
+   `--install` materializa los iconos y el ejecutable de SnoreToast en `branding/` del _state dir_ y apunta el Registro y el `.lnk` a esas copias estables, así que las actualizaciones del plugin no invalidan el registro; este paso solo hace falta para registrarlo por primera vez, repararlo a mano o comprobar su estado.
 
    En Linux y macOS este paso no es necesario (el notificador nativo aplica el icono directamente).
 

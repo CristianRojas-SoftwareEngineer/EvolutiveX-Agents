@@ -166,7 +166,7 @@ El diseño respeta la arquitectura actual:
 
 ### 7.1 Configuración y caché de voz activa
 
-`userConfig` (`.claude-plugin/plugin.json`) incorpora un selector, con la misma forma que `messageMode`:
+`userConfig` (`plugins/evolutivex-agents/.claude-plugin/plugin.json`) incorpora un selector, con la misma forma que `messageMode`:
 
 ```json
 "voice": {
@@ -224,13 +224,13 @@ export function meetsMinVersion(version: string): boolean;
 ### 7.3 Superficie de `narrate-ctl`
 
 ```text
-node dist/narrate-ctl.js status
-node dist/narrate-ctl.js say [--voice <nombre>] "<texto>"
-node dist/narrate-ctl.js presynth [--voice <nombre>] [--force]
-node dist/narrate-ctl.js voice list
-node dist/narrate-ctl.js voice clone [--display-name "<nombre>"] <ruta.wav> [--force] [--denoise]
-node dist/narrate-ctl.js voice clone [--display-name "<nombre>"] --mic [--duration <segs>] [--force] [--denoise]
-node dist/narrate-ctl.js voice remove <nombre> --yes
+node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" status
+node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" say [--voice <nombre>] "<texto>"
+node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" presynth [--voice <nombre>] [--force]
+node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" voice list
+node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" voice clone [--display-name "<nombre>"] <ruta.wav> [--force] [--denoise]
+node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" voice clone [--display-name "<nombre>"] --mic [--duration <segs>] [--force] [--denoise]
+node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" voice remove <nombre> --yes
 ```
 
 - **`status`**: añade la línea `voz activa: <nombre> (según el último evento)` leída de la caché, o `default (sin datos de /config todavía)`; `custom` se muestra con su nombre de presentación, `custom «<nombre>»`.
@@ -356,7 +356,7 @@ Los envelopes llevan `schema_version` (hoy `"6"`), que el plugin no lee; las cla
 
 ### 7.12 Experiencia de usuario
 
-**Comando `commands/voice.md`**:
+**Comando `plugins/evolutivex-agents/commands/voice.md`**:
 
 ```text
 /evolutivex-agents:voice clone [<nombre de presentación>] [<ruta.wav> | --mic [--duration <segs>]]
@@ -375,9 +375,9 @@ Explica en español:
 
 Ejecuta `narrate-ctl` con la herramienta de shell con un timeout de 10 minutos para `voice clone` y `presynth`, y avisa de que el clonado puede tardar varios minutos. Para el micrófono propone `--duration 10`; si el usuario prefiere push-to-talk, le da el comando completo, con la ruta absoluta, para ejecutarlo en su terminal.
 
-**Skill `skills/narrate/SKILL.md`**: reconoce intenciones como «clona mi voz», «qué voces tengo», «usa mi voz», «vuelve a la voz predeterminada» o «borra mi voz» y las resuelve con el mismo flujo del comando. Para activar o volver a una voz indica la opción del selector de `/config` (`custom` para la voz propia) y, si hace falta, ejecuta antes `presynth --voice <nombre>`.
+**Skill `plugins/evolutivex-agents/skills/narrate/SKILL.md`**: reconoce intenciones como «clona mi voz», «qué voces tengo», «usa mi voz», «vuelve a la voz predeterminada» o «borra mi voz» y las resuelve con el mismo flujo del comando. Para activar o volver a una voz indica la opción del selector de `/config` (`custom` para la voz propia) y, si hace falta, ejecuta antes `presynth --voice <nombre>`.
 
-**Instalación guiada `commands/install.md`**: antes de pre-sintetizar, pregunta si el usuario quiere pre-sintetizar también `ryan` y `vivian` (alrededor de 1 minuto y 1 MB cada una); si acepta, ejecuta `presynth --voice ryan`, `presynth --voice vivian` y `presynth`, en ese orden, para que en una instalación nueva el daemon quede con `default` cargada (el residente es de una sola voz y conserva la última sintetizada). Tras la pre-síntesis de `default`, pregunta si el usuario quiere clonar su voz. Si acepta, sigue el flujo del comando e indica elegir `custom` en `/config`; si no, `default` queda lista.
+**Instalación guiada `plugins/evolutivex-agents/commands/install.md`**: antes de pre-sintetizar, pregunta si el usuario quiere pre-sintetizar también `ryan` y `vivian` (alrededor de 1 minuto y 1 MB cada una); si acepta, ejecuta `presynth --voice ryan`, `presynth --voice vivian` y `presynth`, en ese orden, para que en una instalación nueva el daemon quede con `default` cargada (el residente es de una sola voz y conserva la última sintetizada). Tras la pre-síntesis de `default`, pregunta si el usuario quiere clonar su voz. Si acepta, sigue el flujo del comando e indica elegir `custom` en `/config`; si no, `default` queda lista.
 
 ## 8. Invariantes
 
@@ -505,18 +505,18 @@ Con el motor real y una sesión de Claude Code: clonar la voz por micrófono con
 
 ## 12. Documentación afectada
 
-| Documento                     | Cambio                                                                                                                            |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `docs/specs/VOICE_CLONING.md` | Pasa a «implementada» con la versión del plugin.                                                                                  |
-| `docs/INTEGRATION.md`         | Superficies `voice *`, `version --json`, `--voice` y `--warm-voice`, con sus códigos.                                             |
-| `README.md`                   | Campo `voice` en la tabla de `/config`, comando de voz y privacidad de la referencia.                                             |
-| `SECURITY.md`                 | La referencia es local; el _state dir_ suma `active-voice`, `custom-display-name`, `voice-problem.json` y `voice-operation.lock`. |
-| `CHANGELOG.md`                | Entrada de la feature.                                                                                                            |
-| `commands/install.md`         | Paso opcional de clonado.                                                                                                         |
-| `commands/voice.md`           | Nuevo comando.                                                                                                                    |
-| `skills/narrate/SKILL.md`     | Intenciones de voz, `--voice` en `say` y `presynth` y voz activa en `status`.                                                     |
-| `docs/RELEASING.md`           | El smoke test incluye clonar, activar, narrar y borrar una voz.                                                                   |
-| `docs/ROADMAP.md`             | Retirar la idea de clonado; dejar los perfiles por evento como futuro.                                                            |
+| Documento                                           | Cambio                                                                                                                            |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/specs/VOICE_CLONING.md`                       | Pasa a «implementada» con la versión del plugin.                                                                                  |
+| `docs/INTEGRATION.md`                               | Superficies `voice *`, `version --json`, `--voice` y `--warm-voice`, con sus códigos.                                             |
+| `README.md`                                         | Campo `voice` en la tabla de `/config`, comando de voz y privacidad de la referencia.                                             |
+| `SECURITY.md`                                       | La referencia es local; el _state dir_ suma `active-voice`, `custom-display-name`, `voice-problem.json` y `voice-operation.lock`. |
+| `CHANGELOG.md`                                      | Entrada de la feature.                                                                                                            |
+| `plugins/evolutivex-agents/commands/install.md`     | Paso opcional de clonado.                                                                                                         |
+| `plugins/evolutivex-agents/commands/voice.md`       | Nuevo comando.                                                                                                                    |
+| `plugins/evolutivex-agents/skills/narrate/SKILL.md` | Intenciones de voz, `--voice` en `say` y `presynth` y voz activa en `status`.                                                     |
+| `docs/RELEASING.md`                                 | El smoke test incluye clonar, activar, narrar y borrar una voz.                                                                   |
+| `docs/ROADMAP.md`                                   | Retirar la idea de clonado; dejar los perfiles por evento como futuro.                                                            |
 
 ## 13. Riesgos y trabajo futuro
 

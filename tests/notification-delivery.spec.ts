@@ -5,9 +5,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // Núcleo de entrega: la solicitud sobrevive sin pérdida a la serialización
-// (incluido un viaje real entre procesos por argv), cada entrega deja una
-// línea en el log, y el registro AUMID se reconcilia solo en Windows con
-// SessionStart y antes de entregar.
+// (incluido un viaje real entre procesos por argv) y cada entrega deja una
+// línea en el log. El registro AUMID no se reconcilia aquí: apunta a copias
+// estables en el state dir, invariantes entre versiones.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -116,13 +116,7 @@ interface Harness {
   logs: string[];
 }
 
-function harness(
-  options: {
-    platform?: NodeJS.Platform;
-    notifyFails?: boolean;
-    ensure?: DeliveryDeps["ensureRegistered"];
-  } = {},
-): Harness {
+function harness(options: { notifyFails?: boolean } = {}): Harness {
   const calls: string[] = [];
   const logs: string[] = [];
   let clock = 1000;
@@ -136,14 +130,7 @@ function harness(
           if (options.notifyFails) throw new Error("backend caído\ncon salto");
         },
       },
-      ensureRegistered:
-        options.ensure ??
-        (async () => {
-          calls.push("ensureRegistered");
-          return { ok: true, changed: false };
-        }),
       now: () => (clock += 25),
-      platform: options.platform ?? "linux",
       log: (message) => logs.push(message),
     },
   };
@@ -187,44 +174,11 @@ test("deliver no lanza aunque el log falle", async () => {
   assert.equal(result.ok, false);
 });
 
-test("ensureRegistered se invoca solo con win32 y SessionStart, y antes de entregar", async () => {
-  const win = harness({ platform: "win32" });
-  await deliver(SESSION_START, win.deps);
-  assert.deepEqual(win.calls, ["ensureRegistered", "notify"]);
-
-  const winStop = harness({ platform: "win32" });
-  await deliver(STOP, winStop.deps);
-  assert.deepEqual(winStop.calls, ["notify"]);
-
-  for (const platform of ["linux", "darwin"] as const) {
-    const other = harness({ platform });
-    await deliver(SESSION_START, other.deps);
-    assert.deepEqual(other.calls, ["notify"], platform);
-  }
-});
-
-test("un fallo del registro AUMID se registra pero no impide entregar", async () => {
-  const failing = harness({
-    platform: "win32",
-    ensure: async () => ({ ok: false, step: "registry", error: "sin acceso" }),
-  });
-  assert.equal((await deliver(SESSION_START, failing.deps)).ok, true);
-  assert.equal(failing.logs.length, 2);
-  assert.match(failing.logs[0] ?? "", /aumid_reconcile_failed step=registry/);
-
-  const throwing = harness({
-    platform: "win32",
-    ensure: async () => {
-      throw new Error("explotó");
-    },
-  });
-  assert.equal((await deliver(SESSION_START, throwing.deps)).ok, true);
-  assert.match(throwing.logs[0] ?? "", /aumid_reconcile_failed/);
-
-  const changed = harness({
-    platform: "win32",
-    ensure: async () => ({ ok: true, changed: true }),
-  });
-  await deliver(SESSION_START, changed.deps);
-  assert.equal(changed.logs[0], "aumid_reconciled");
+test("deliver en SessionStart solo entrega: no reconcilia ningún registro", async () => {
+  const h = harness();
+  const result = await deliver(SESSION_START, h.deps);
+  assert.equal(result.ok, true);
+  assert.deepEqual(h.calls, ["notify"]);
+  assert.equal(h.logs.length, 1);
+  assert.match(h.logs[0] ?? "", /^event=SessionStart result=ok /);
 });

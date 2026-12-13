@@ -1,6 +1,6 @@
 ---
 name: narrate
-description: Muestra el estado de la narración por voz de EvolutiveX Agents, narra texto a demanda, pre-sintetiza los anuncios y gestiona las voces (clonar, listar, borrar y activar); explica que las preferencias (narración, voz activa, notificaciones de escritorio, modo de generación y transcript enriquecido) se cambian en /config. Úsala cuando el usuario pida "léeme esto en voz alta", "narra ...", "activa/desactiva la narración", "activa/desactiva las notificaciones de escritorio", "cambia el modo de narración", "clona mi voz", "qué voces tengo", "usa mi voz", "vuelve a la voz predeterminada", "borra mi voz", o pregunte por el estado o la configuración del plugin.
+description: Muestra el estado de la narración por voz de EvolutiveX Agents, narra texto a demanda, pre-sintetiza los anuncios y gestiona las voces (clonar, listar, borrar y activar); explica que las preferencias (narración, voz activa, notificaciones de escritorio, modo de generación y transcript enriquecido) se cambian en /config. Úsala cuando el usuario pida "léeme esto en voz alta", "narra ...", "activa/desactiva la narración", "activa/desactiva las notificaciones de escritorio", "cambia el modo de narración", "clona mi voz", "qué voces tengo", "usa mi voz", "vuelve a la voz predeterminada", "borra mi voz", o pregunte por el estado o la configuración del plugin, o pida desinstalarlo o limpiar sus datos.
 ---
 
 # Narración por voz y notificaciones con EvolutiveX Agents
@@ -15,16 +15,17 @@ Ejecuta ese comando con la herramienta de shell. Es multiplataforma (Node ya est
 
 ## Comandos
 
-| Intención del usuario       | Comando                                                                                      |
-| --------------------------- | -------------------------------------------------------------------------------------------- |
-| Ver el estado               | `narrate-ctl.js status`                                                                      |
-| Narrar un texto ahora       | `narrate-ctl.js say [--voice <nombre>] "texto a narrar"`                                     |
-| Pre-sintetizar los anuncios | `narrate-ctl.js presynth [--voice <nombre>]` (`--force` para re-sync)                        |
-| Ver las voces               | `narrate-ctl.js voice list`                                                                  |
-| Clonar tu voz (`custom`)    | `narrate-ctl.js voice clone [--display-name "<nombre>"] (<ruta.wav> \| --mic --duration 10)` |
-| Borrar una voz clonada      | `narrate-ctl.js voice remove <voz> --yes`                                                    |
+| Intención del usuario        | Comando                                                                                      |
+| ---------------------------- | -------------------------------------------------------------------------------------------- |
+| Ver el estado                | `narrate-ctl.js status`                                                                      |
+| Narrar un texto ahora        | `narrate-ctl.js say [--voice <nombre>] "texto a narrar"`                                     |
+| Pre-sintetizar los anuncios  | `narrate-ctl.js presynth [--voice <nombre>]` (`--force` para re-sync)                        |
+| Ver las voces                | `narrate-ctl.js voice list`                                                                  |
+| Clonar tu voz (`custom`)     | `narrate-ctl.js voice clone [--display-name "<nombre>"] (<ruta.wav> \| --mic --duration 10)` |
+| Borrar una voz clonada       | `narrate-ctl.js voice remove <voz> --yes`                                                    |
+| Limpiar antes de desinstalar | `narrate-ctl.js teardown` (o sigue `/evolutivex-agents:uninstall`)                           |
 
-Tras `status`, resume la salida sin volcar rutas si el usuario no las pidió. `status` no muestra las preferencias, porque la herramienta de shell no recibe los valores de `/config`, pero sí la **voz activa** según el último evento narrado. `say` y `presynth` usan esa misma voz si no reciben `--voice`, e informan de dónde salió.
+Tras `status`, resume la salida sin volcar rutas si el usuario no las pidió. `status` no muestra las preferencias, porque la herramienta de shell no recibe los valores de `/config`, pero sí la **voz activa** según el último evento narrado. `say` y `presynth` usan esa misma voz si no reciben `--voice`, e informan de dónde salió. Para desinstalar por completo, sigue el flujo del comando `/evolutivex-agents:uninstall` (ejecuta `teardown`, pregunta por el daemon del motor y desregistra el plugin).
 
 ## Voces
 

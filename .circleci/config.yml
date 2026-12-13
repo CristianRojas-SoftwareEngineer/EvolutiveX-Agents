@@ -51,16 +51,18 @@ parameters:
 
 jobs:
   validate-manifest:
-    # Gate de identidad pública del plugin: valida .claude-plugin/plugin.json y
-    # .claude-plugin/marketplace.json con `claude plugin validate --strict`, el
-    # único comando que rechaza los nombres de plugin que Anthropic reserva (el
-    # prefijo `claude-`, entre otros) y que exige kebab-case para el sync al
+    # Gate de identidad pública del plugin: valida
+    # plugins/evolutivex-agents/.claude-plugin/plugin.json (y el marketplace de
+    # la raíz) con `claude plugin validate --strict`, el único comando que
+    # rechaza los nombres de plugin que Anthropic reserva (el prefijo
+    # `claude-`, entre otros) y que exige kebab-case para el sync al
     # marketplace de Claude.ai. Sin este gate, un manifiesto inválido llega al
     # commit y al push: typecheck, build y tests no lo miran.
     # También ejecuta los tests del módulo del sandbox (transcript enriquecido)
-    # con el kit del CLI fijado. Su tipado (npx tsc -p src/transcript) queda
-    # fuera: usa los tipos que Claude Code genera al cargar el plugin en una
-    # sesión interactiva, que no se versionan ni se pueden generar aquí.
+    # con el kit del CLI fijado. Su tipado (`npx tsc -p
+    # plugins/evolutivex-agents/src/transcript`) queda fuera: usa los tipos que
+    # Claude Code genera al cargar el plugin en una sesión interactiva, que no
+    # se versionan ni se pueden generar aquí.
     docker:
       # Misma imagen fijada por digest que test-linux (misma política de pin).
       - image: cimg/node:24.13.1@sha256:5d77ee6db8cb46bc53f329d94d84cc7afa8c522e34729abf79026085971c26b9
@@ -104,7 +106,47 @@ jobs:
           command: |
             echo "[STEP] Validate plugin manifests (claude plugin validate --strict) - INICIO"
             claude plugin validate --strict .
+            claude plugin validate --strict ./plugins/evolutivex-agents
             echo "[STEP] Validate plugin manifests (claude plugin validate --strict) - FIN"
+      - run:
+          name: Verify plugin packaging invariants
+          command: |
+            echo "[STEP] Verify plugin packaging invariants - INICIO"
+            node --input-type=module <<'NODE'
+            import { existsSync, readFileSync } from "node:fs";
+            const fail = (message) => {
+              console.error(message);
+              process.exit(1);
+            };
+            const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+            const plugin = JSON.parse(
+              readFileSync("plugins/evolutivex-agents/.claude-plugin/plugin.json", "utf8"),
+            );
+            const market = JSON.parse(readFileSync(".claude-plugin/marketplace.json", "utf8"));
+            const changelog = readFileSync("CHANGELOG.md", "utf8");
+            if (pkg.version !== plugin.version) {
+              fail(`Versiones incoherentes: package.json=${pkg.version} plugin.json=${plugin.version}`);
+            }
+            if (pkg.name !== plugin.name || market.plugins?.[0]?.name !== plugin.name) {
+              fail("La identidad del plugin difiere entre package.json, plugin.json y marketplace.json");
+            }
+            if (!changelog.includes(`## [${pkg.version}]`)) {
+              fail(`CHANGELOG.md no contiene la sección ## [${pkg.version}]`);
+            }
+            if (
+              existsSync("plugins/evolutivex-agents/package.json") ||
+              existsSync("plugins/evolutivex-agents/package-lock.json")
+            ) {
+              fail("plugins/evolutivex-agents/ no debe contener package.json ni package-lock.json");
+            }
+            for (const name of ["LICENSE", "NOTICE"]) {
+              if (!existsSync(`plugins/evolutivex-agents/${name}`)) {
+                fail(`Falta plugins/evolutivex-agents/${name}`);
+              }
+            }
+            console.log(`Invariantes de empaquetado OK (versión ${pkg.version})`);
+            NODE
+            echo "[STEP] Verify plugin packaging invariants - FIN"
       - run:
           name: Install dev deps from lockfile (npm ci)
           command: |

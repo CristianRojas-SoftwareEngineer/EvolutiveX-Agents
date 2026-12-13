@@ -7,10 +7,9 @@
 // Núcleo de entrega de notificaciones: único lugar donde se entrega un toast.
 // Lo usan la entrada interna `notification-deliver` (desanclada) y la CLI
 // pública; el hook y el aviso de voz llegan a él por el despachador. Este
-// módulo no importa node-notifier ni commander: el adaptador y el registro
-// AUMID llegan como dependencias (ver delivery-runtime.ts), de modo que el
-// despachador puede compartir la serialización sin arrastrar la entrega al
-// bundle del hook.
+// módulo no importa node-notifier ni commander: el adaptador llega como
+// dependencia (ver delivery-runtime.ts), de modo que el despachador puede
+// compartir la serialización sin arrastrar la entrega al bundle del hook.
 import { appendRotatingLog } from "../lib/rotating-log.js";
 import {
   ensureStateDir,
@@ -18,8 +17,6 @@ import {
   rotatedNotificationLogPath,
 } from "../lib/state-dir.js";
 import type { NotificationService } from "./notification-service.js";
-// Solo tipo: se borra al compilar y no arrastra register.ts al bundle del hook.
-import type { EnsureRegisteredResult } from "./register.js";
 import type { NotificationPayload } from "./types.js";
 
 /** Solicitud de entrega: evento que la originó y notificación ya resuelta. */
@@ -37,9 +34,7 @@ export interface DeliveryResult {
 
 export interface DeliveryDeps {
   notifier: NotificationService;
-  ensureRegistered: () => Promise<EnsureRegisteredResult>;
   now: () => number;
-  platform: NodeJS.Platform;
   log: (message: string) => void;
 }
 
@@ -114,9 +109,9 @@ function oneLine(text: string): string {
 }
 
 /**
- * Entrega la notificación y registra una línea por entrega. En Windows, y solo
- * en `SessionStart`, reconcilia antes el registro AUMID (apunta a la carpeta
- * versionada del plugin, que cambia con cada actualización). Nunca lanza.
+ * Entrega la notificación y registra una línea por entrega. Nunca lanza.
+ * El registro AUMID no se reconcilia aquí: apunta a copias estables en
+ * `stateDir()/branding/` (ver `register.ts`), invariantes entre versiones.
  */
 export async function deliver(
   request: DeliveryRequest,
@@ -124,22 +119,6 @@ export async function deliver(
 ): Promise<DeliveryResult> {
   const startedAt = deps.now();
   try {
-    if (deps.platform === "win32" && request.event === "SessionStart") {
-      try {
-        const reg = await deps.ensureRegistered();
-        if (!reg.ok) {
-          deps.log(
-            `aumid_reconcile_failed step=${reg.step} error="${oneLine(reg.error)}"`,
-          );
-        } else if (reg.changed) {
-          deps.log("aumid_reconciled");
-        }
-      } catch (err) {
-        deps.log(
-          `aumid_reconcile_failed error="${oneLine((err as Error).message)}"`,
-        );
-      }
-    }
     await deps.notifier.notify(request.payload);
     const durationMs = deps.now() - startedAt;
     deps.log(`event=${request.event} result=ok durationMs=${durationMs}`);

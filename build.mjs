@@ -4,20 +4,25 @@
 // Copyright (c) 2026 Cristián Rojas Arredondo.
 // SPDX-License-Identifier: MPL-2.0
 
-// Compila los entry points de src/ a bundles autocontenidos en dist/ con esbuild
-// y sincroniza los binarios redistribuibles de node-notifier en vendor/.
-// Sin --check: escribe dist/ y vendor/. Con --check: verifica que dist/ y vendor/
-// están sincronizados con src/ (usado por CI) sin tocar el árbol.
+// Compila los entry points de src/ a bundles autocontenidos en
+// plugins/evolutivex-agents/dist/ con esbuild, sincroniza los binarios
+// redistribuibles de node-notifier en plugins/evolutivex-agents/vendor/ y
+// copia LICENSE y NOTICE desde la raíz (única fuente editable) al paquete del
+// plugin. Sin --check: escribe dist/, vendor/, LICENSE y NOTICE. Con --check:
+// verifica que están sincronizados con src/ y con la raíz (usado por CI) sin
+// tocar el árbol.
 import { build } from "esbuild";
 import { existsSync } from "node:fs";
-import { cp, readFile, rm } from "node:fs/promises";
+import { copyFile, cp, readFile, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join, relative } from "node:path";
 
 const root = dirname(fileURLToPath(import.meta.url));
-const distDir = join(root, "dist");
+const pluginRoot = join(root, "plugins", "evolutivex-agents");
+const distDir = join(pluginRoot, "dist");
 const vendorSrcDir = join(root, "node_modules", "node-notifier", "vendor");
-const vendorOutDir = join(root, "vendor");
+const vendorOutDir = join(pluginRoot, "vendor");
+const LICENSE_FILES = ["LICENSE", "NOTICE"];
 const excludedAppleIcon = join(
   vendorOutDir,
   "mac.noindex",
@@ -137,7 +142,9 @@ const baseOptions = {
 // el banner de Node.
 /** @type {import("esbuild").BuildOptions} */
 const transcriptOptions = {
-  entryPoints: { transcript: join(root, "src/transcript/index.ts") },
+  entryPoints: {
+    transcript: join(pluginRoot, "src/transcript/index.ts"),
+  },
   outdir: distDir,
   bundle: true,
   platform: "neutral",
@@ -179,19 +186,44 @@ if (isCheck) {
   );
   if (missingVendor.length > 0 || existsSync(excludedAppleIcon)) {
     drift = true;
-    console.error("vendor/ desincronizado o contiene recursos excluidos.");
+    console.error(
+      "plugins/evolutivex-agents/vendor/ desincronizado o contiene recursos excluidos.",
+    );
+  }
+  for (const name of LICENSE_FILES) {
+    let source = "";
+    let packaged = "";
+    try {
+      source = await readFile(join(root, name), "utf8");
+    } catch {
+      source = "\0__MISSING__";
+    }
+    try {
+      packaged = await readFile(join(pluginRoot, name), "utf8");
+    } catch {
+      packaged = "\0__MISSING__";
+    }
+    if (source !== packaged) {
+      drift = true;
+      console.error(`${name} del plugin difiere de la raíz del repositorio.`);
+    }
   }
   if (drift) {
-    console.error("\nEjecuta `npm run build` y commitea dist/ y vendor/.");
+    console.error(
+      "\nEjecuta `npm run build` y commitea dist/, vendor/, LICENSE y NOTICE del plugin.",
+    );
     process.exit(1);
   }
-  console.log("dist/ está sincronizado con src/.");
+  console.log("plugins/evolutivex-agents/dist/ está sincronizado con src/.");
 } else {
   await Promise.all([build(baseOptions), build(transcriptOptions)]);
   if (existsSync(vendorSrcDir)) {
     await rm(vendorOutDir, { recursive: true, force: true });
     await cp(vendorSrcDir, vendorOutDir, { recursive: true });
     await rm(excludedAppleIcon, { force: true });
+  }
+  for (const name of LICENSE_FILES) {
+    await copyFile(join(root, name), join(pluginRoot, name));
   }
   console.log(
     `Compilados ${Object.keys(ENTRY_POINTS).length + 1} bundles en dist/.`,

@@ -27,7 +27,7 @@ export interface Config {
   geminiApiKey?: string;
 }
 
-// Deben coincidir con los `default` de userConfig en .claude-plugin/plugin.json.
+// Deben coincidir con los `default` de userConfig en plugins/evolutivex-agents/.claude-plugin/plugin.json.
 const DEFAULTS: Config = {
   voiceEnabled: true,
   notificationsEnabled: true,

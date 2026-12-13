@@ -63,8 +63,11 @@ import {
   AUMID,
   DISPLAY_NAME,
   dispatch,
+  getBrandingSnoreToastPath,
   getIconIcoPath,
   getIconPngPath,
+  getSourceIconIcoPath,
+  getSourceIconPngPath,
   getLnkPath,
   installAction,
   registryProvider,
@@ -74,6 +77,7 @@ import {
   readRegistrationState,
   ensureRegistered,
 } from "../src/notifications/register.js";
+import { brandingDir } from "../src/lib/state-dir.js";
 import { DetachedNotificationDispatcher } from "../src/notifications/dispatcher.js";
 import { parseDeliveryRequest } from "../src/notifications/delivery.js";
 import {
@@ -153,8 +157,8 @@ test("event-notification-profile y assets: 12 eventos con imágenes existentes e
     const imgPath = resolveEventImagePath(profile.image);
     assert.ok(imgPath && existsSync(imgPath), `Falta imagen para ${key}`);
   }
-  assert.ok(existsSync(getIconIcoPath()));
-  assert.ok(existsSync(getIconPngPath()));
+  assert.ok(existsSync(getSourceIconIcoPath()));
+  assert.ok(existsSync(getSourceIconPngPath()));
   assert.equal(getProfileForEvent("PostToolUse"), undefined);
 });
 
@@ -453,6 +457,7 @@ test("registry: readRegistry, writeRegistry y deleteRegistry usan reg.exe", asyn
 
 test("register: installAction, statusAction, uninstallAction y dispatch multiplataforma", async () => {
   const tmpAppData = makeTempDir("register-test-");
+  const state = isolateStateDir();
   const prevAppData = process.env.APPDATA;
   const prevReg = { ...registryProvider };
   const prevSnore = { ...snoreToastProvider };
@@ -460,6 +465,8 @@ test("register: installAction, statusAction, uninstallAction y dispatch multipla
     process.env.APPDATA = tmpAppData;
     const lnkPath = getLnkPath();
     mkdirSync(dirname(lnkPath), { recursive: true });
+    const fakeSnore = join(tmpAppData, "snoretoast-x64.exe");
+    writeFileSync(fakeSnore, "fake");
 
     let regWrites = 0;
     let snoreInstalls = 0;
@@ -468,7 +475,7 @@ test("register: installAction, statusAction, uninstallAction y dispatch multipla
       regWrites++;
     };
     registryProvider.deleteRegistry = async () => {};
-    snoreToastProvider.getSnoreToastPath = () => "C:\\fake\\snoretoast-x64.exe";
+    snoreToastProvider.getSnoreToastPath = () => fakeSnore;
     snoreToastProvider.installSnoreToastShortcut = async (
       _name,
       _target,
@@ -484,6 +491,10 @@ test("register: installAction, statusAction, uninstallAction y dispatch multipla
     assert.equal(regWrites, 1);
     assert.equal(snoreInstalls, 1);
     assert.equal(existsSync(lnkPath), true);
+    // Los activos registrados son las copias estables en branding/, no el paquete.
+    assert.equal(existsSync(getIconIcoPath()), true);
+    assert.equal(existsSync(getIconPngPath()), true);
+    assert.equal(existsSync(getBrandingSnoreToastPath()), true);
 
     // Ahora simulamos estado ya registrado: debe ser idempotente
     registryProvider.readRegistry = async () => ({
@@ -523,12 +534,14 @@ test("register: installAction, statusAction, uninstallAction y dispatch multipla
 
     assert.equal(await uninstallAction(), 0);
     assert.equal(existsSync(lnkPath), false);
+    assert.equal(existsSync(brandingDir()), false);
     assert.equal(await dispatch({ install: true }, "linux"), 0);
   } finally {
     if (prevAppData === undefined) delete process.env.APPDATA;
     else process.env.APPDATA = prevAppData;
     Object.assign(registryProvider, prevReg);
     Object.assign(snoreToastProvider, prevSnore);
+    state.restore();
     removeDir(tmpAppData);
   }
 });

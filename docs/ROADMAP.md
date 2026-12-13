@@ -34,10 +34,10 @@ invisible cuando todo va bien y fácil de reparar cuando no.
 
 ### Configuración
 
-- Timeouts por hook, en lugar de los valores fijos de `hooks/hooks.json`.
+- Timeouts por hook, en lugar de los valores fijos de `plugins/evolutivex-agents/hooks/hooks.json`.
 - Perfiles de voz por evento (`voice-stop`, `voice-notification`, …).
 - Umbral de oraciones de la degradación local configurable.
-- Activación selectiva de hooks sin editar `hooks/hooks.json`.
+- Activación selectiva de hooks sin editar `plugins/evolutivex-agents/hooks/hooks.json`.
 
 ### Pruebas
 
