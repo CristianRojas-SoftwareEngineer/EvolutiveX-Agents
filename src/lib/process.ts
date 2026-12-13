@@ -74,18 +74,23 @@ export function killProcessTree(
     });
     return;
   }
-  try {
-    // El PID es el líder de su grupo de procesos (spawn con detached: true).
-    process.kill(-pid, "SIGTERM");
-  } catch {
-    // Ya no existe el grupo, o no tenemos permiso: nada que hacer.
-  }
+  // El worker real es líder de su grupo (spawn con detached: true) y la
+  // señal al grupo lo alcanza con sus hijos; si el PID no lidera ninguno
+  // (p. ej. un proceso lanzado sin detached), se señaliza el PID directo.
+  const signalGroupOrPid = (signal: NodeJS.Signals): void => {
+    try {
+      process.kill(-pid, signal);
+    } catch {
+      try {
+        process.kill(pid, signal);
+      } catch {
+        // Ya no existe, o no tenemos permiso: nada que hacer.
+      }
+    }
+  };
+  signalGroupOrPid("SIGTERM");
   if (graceMs > 0) {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, graceMs);
   }
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch {
-    // Ya terminó o no tenemos permiso.
-  }
+  signalGroupOrPid("SIGKILL");
 }

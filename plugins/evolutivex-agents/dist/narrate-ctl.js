@@ -3503,17 +3503,21 @@ function killProcessTree(pid, opts = {}) {
     });
     return;
   }
-  try {
-    process.kill(-pid, "SIGTERM");
-  } catch {
-  }
+  const signalGroupOrPid = (signal) => {
+    try {
+      process.kill(-pid, signal);
+    } catch {
+      try {
+        process.kill(pid, signal);
+      } catch {
+      }
+    }
+  };
+  signalGroupOrPid("SIGTERM");
   if (graceMs > 0) {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, graceMs);
   }
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch {
-  }
+  signalGroupOrPid("SIGKILL");
 }
 
 // src/voice/resolve-cli.ts

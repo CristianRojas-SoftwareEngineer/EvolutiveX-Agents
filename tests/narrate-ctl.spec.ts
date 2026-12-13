@@ -1240,11 +1240,15 @@ test("teardown vacía la cola, detiene el worker y borra el state dir", async (t
   );
   seedActiveVoice("custom");
 
+  // Como el worker real (spawnDetached): detached para ser líder de grupo en
+  // POSIX, que es lo que killProcessTree señaliza; sin eso el grupo no existe
+  // y el sleeper nunca muere fuera de Windows.
   const sleeper = spawn(
     process.execPath,
     ["-e", "setTimeout(() => {}, 30000)"],
-    { windowsHide: true, stdio: "ignore" },
+    { windowsHide: true, stdio: "ignore", detached: true },
   );
+  sleeper.unref();
   const exited = new Promise<number | null>((resolve) =>
     sleeper.once("exit", (code) => resolve(code)),
   );
