@@ -57,9 +57,9 @@ const WIN32_SOUND_NAMES = new Set([
  * Traduce el sonido del payload al `--sound-name` de toastify, o undefined
  * para no pedir sonido expreso. En Windows la omisión es silencio real
  * (`<audio silent="true"/>`); en Linux y macOS la omisión deja el sonido
- * por defecto del sistema, como hacía la entrega anterior. Los tokens
- * WinRT del catálogo (`Notification.Looping.Alarm7`) pierden el prefijo de
- * esquema y un nombre desconocido cae a `Default`, igual que antes.
+ * por defecto del sistema. Los nombres con prefijo de esquema WinRT
+ * (`Notification.Looping.Alarm7`) pierden el prefijo y un nombre
+ * desconocido cae a `Default`.
  */
 export function toastifySoundName(
   payload: NotificationPayload,
@@ -151,7 +151,7 @@ export class ToastifyNotificationAdapter implements NotificationService {
    * En Windows el `--app-id` solo surte efecto con el registro AUMID al día:
    * con el registro ausente o parcial el sistema descarta el toast en
    * silencio aunque el proceso salga con 0, así que se omite el flag y el
-   * toast se muestra con la atribución por defecto, como ocurría antes.
+   * toast se muestra con la atribución por defecto del sistema.
    */
   private async shouldUseAppId(payload: NotificationPayload): Promise<boolean> {
     if (this.platform !== "win32" || payload.appId === undefined) return false;

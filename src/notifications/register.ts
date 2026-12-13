@@ -316,7 +316,7 @@ export async function uninstallAction(): Promise<number> {
   }
 
   process.stdout.write(
-    `Reversión completa. SnoreToast volverá a firmar como "SnoreToast" hasta el próximo --install.\n`,
+    `Reversión completa. Los toasts se mostrarán con la atribución por defecto del sistema hasta el próximo --install.\n`,
   );
   return 0;
 }

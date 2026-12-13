@@ -4017,7 +4017,7 @@ async function uninstallAction() {
     return 1;
   }
   process.stdout.write(
-    `Reversi\xF3n completa. SnoreToast volver\xE1 a firmar como "SnoreToast" hasta el pr\xF3ximo --install.
+    `Reversi\xF3n completa. Los toasts se mostrar\xE1n con la atribuci\xF3n por defecto del sistema hasta el pr\xF3ximo --install.
 `
   );
   return 0;
@@ -4198,7 +4198,7 @@ var ToastifyNotificationAdapter = class {
    * En Windows el `--app-id` solo surte efecto con el registro AUMID al día:
    * con el registro ausente o parcial el sistema descarta el toast en
    * silencio aunque el proceso salga con 0, así que se omite el flag y el
-   * toast se muestra con la atribución por defecto, como ocurría antes.
+   * toast se muestra con la atribución por defecto del sistema.
    */
   async shouldUseAppId(payload) {
     if (this.platform !== "win32" || payload.appId === void 0) return false;
@@ -4464,17 +4464,20 @@ function resolveHookNotificationMessage(eventKey, payload) {
 
 // src/notifications/resolve-notification-sound.ts
 var WIN32_NOTIFICATION_SOUND = {
-  Default: "Notification.Default",
-  IM: "Notification.IM",
-  Reminder: "Notification.Reminder",
-  SMS: "Notification.SMS",
-  LoopingAlarm7: "Notification.Looping.Alarm7"
+  Default: "Default",
+  IM: "IM",
+  Reminder: "Reminder",
+  SMS: "SMS",
+  LoopingAlarm7: "Alarm7"
 };
 function toWin32NotificationSound(token) {
-  if (token.startsWith("Notification.")) {
-    return token;
+  if (token.startsWith("Notification.Looping.")) {
+    return token.slice("Notification.Looping.".length);
   }
-  return WIN32_NOTIFICATION_SOUND[token] ?? "Notification.Default";
+  if (token.startsWith("Notification.")) {
+    return token.slice("Notification.".length);
+  }
+  return WIN32_NOTIFICATION_SOUND[token] ?? "Default";
 }
 function resolveNotificationSound(profile, platform2) {
   if (!profile) {

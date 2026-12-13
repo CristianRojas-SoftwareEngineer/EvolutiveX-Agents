@@ -304,11 +304,11 @@ test("event-notification-profile y assets: 12 eventos con imágenes existentes e
 test("resolveNotificationSound: traduce tokens por plataforma", () => {
   assert.equal(
     resolveNotificationSound(getProfileForEvent("StopFailure")?.sound, "win32"),
-    "Notification.Looping.Alarm7",
+    "Alarm7",
   );
   assert.equal(
     resolveNotificationSound(getProfileForEvent("PreToolUse")?.sound, "win32"),
-    "Notification.SMS",
+    "SMS",
   );
   assert.equal(
     resolveNotificationSound(

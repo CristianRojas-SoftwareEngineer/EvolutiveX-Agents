@@ -3890,7 +3890,7 @@ async function uninstallAction() {
     return 1;
   }
   process.stdout.write(
-    `Reversi\xF3n completa. SnoreToast volver\xE1 a firmar como "SnoreToast" hasta el pr\xF3ximo --install.
+    `Reversi\xF3n completa. Los toasts se mostrar\xE1n con la atribuci\xF3n por defecto del sistema hasta el pr\xF3ximo --install.
 `
   );
   return 0;

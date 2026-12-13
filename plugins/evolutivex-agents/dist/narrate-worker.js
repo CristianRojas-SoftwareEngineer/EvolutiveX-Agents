@@ -1003,17 +1003,20 @@ function resolveHookNotificationMessage(eventKey, payload) {
 
 // src/notifications/resolve-notification-sound.ts
 var WIN32_NOTIFICATION_SOUND = {
-  Default: "Notification.Default",
-  IM: "Notification.IM",
-  Reminder: "Notification.Reminder",
-  SMS: "Notification.SMS",
-  LoopingAlarm7: "Notification.Looping.Alarm7"
+  Default: "Default",
+  IM: "IM",
+  Reminder: "Reminder",
+  SMS: "SMS",
+  LoopingAlarm7: "Alarm7"
 };
 function toWin32NotificationSound(token) {
-  if (token.startsWith("Notification.")) {
-    return token;
+  if (token.startsWith("Notification.Looping.")) {
+    return token.slice("Notification.Looping.".length);
   }
-  return WIN32_NOTIFICATION_SOUND[token] ?? "Notification.Default";
+  if (token.startsWith("Notification.")) {
+    return token.slice("Notification.".length);
+  }
+  return WIN32_NOTIFICATION_SOUND[token] ?? "Default";
 }
 function resolveNotificationSound(profile, platform2) {
   if (!profile) {

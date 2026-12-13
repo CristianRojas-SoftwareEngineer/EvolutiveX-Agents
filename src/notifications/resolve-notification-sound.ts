@@ -4,29 +4,32 @@
 // Copyright (c) 2026 Cristián Rojas Arredondo.
 // SPDX-License-Identifier: MPL-2.0
 
-// Traduce el perfil de sonido del catálogo al token WinRT de cada evento.
+// Traduce el perfil de sonido del catálogo al nombre de sonido de cada plataforma.
 import type { NotificationSoundProfile } from "./event-notification-profile.js";
 
 /**
- * Tokens del catálogo (paridad BurntToast) → sonido WinRT completo.
- * El adaptador retira el prefijo `Notification.` al pasar el nombre simple a
- * toastify y sustituye cualquier nombre desconocido por `Default`; por eso
- * cada token se traduce aquí a su nombre WinRT completo.
+ * Tokens del catálogo (paridad BurntToast) → nombre simple de sonido WinRT
+ * (`Default`, `IM`, `Reminder`, `SMS`, `Alarm7`), que es el vocabulario que
+ * acepta el backend de toastify en Windows; un nombre con prefijo de
+ * esquema se normaliza a ese mismo vocabulario.
  * @see https://learn.microsoft.com/en-us/uwp/schemas/tiles/toastschema/element-audio
  */
 const WIN32_NOTIFICATION_SOUND: Record<string, string> = {
-  Default: "Notification.Default",
-  IM: "Notification.IM",
-  Reminder: "Notification.Reminder",
-  SMS: "Notification.SMS",
-  LoopingAlarm7: "Notification.Looping.Alarm7",
+  Default: "Default",
+  IM: "IM",
+  Reminder: "Reminder",
+  SMS: "SMS",
+  LoopingAlarm7: "Alarm7",
 };
 
 export function toWin32NotificationSound(token: string): string {
-  if (token.startsWith("Notification.")) {
-    return token;
+  if (token.startsWith("Notification.Looping.")) {
+    return token.slice("Notification.Looping.".length);
   }
-  return WIN32_NOTIFICATION_SOUND[token] ?? "Notification.Default";
+  if (token.startsWith("Notification.")) {
+    return token.slice("Notification.".length);
+  }
+  return WIN32_NOTIFICATION_SOUND[token] ?? "Default";
 }
 
 export function resolveNotificationSound(

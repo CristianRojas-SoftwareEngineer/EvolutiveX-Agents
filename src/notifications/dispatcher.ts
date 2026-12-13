@@ -8,7 +8,7 @@
 // `notification-deliver.js` (junto a este bundle) como proceso desanclado y
 // sin esperar a la entrega. Es la única forma de despachar un toast desde el
 // plugin: así el hook termina en milisegundos aunque el backend del SO tarde
-// (SnoreToast espera a que el toast expire o se descarte).
+// en confirmar la entrega.
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnDetached } from "../lib/process.js";

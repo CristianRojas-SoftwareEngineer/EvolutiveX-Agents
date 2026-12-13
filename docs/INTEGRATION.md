@@ -139,7 +139,7 @@ propios en
 afinar el nivel de detalle del daemon puede configurarse `RUST_LOG`; no se promete
 ningún `status.path.log`, que no forma parte del contrato.
 
-**Notificaciones de escritorio.** Cada entrega de un toast queda en `notification.log` (y `.1`) del mismo _state dir_, con evento, resultado, duración y error, y los despachos fallidos como `dispatch_failed`. Si un toast no aparece, `narrate-ctl status` informa en la línea `notificador:` si falta el notificador del sistema (SnoreToast o terminal-notifier en `plugins/evolutivex-agents/vendor/`, o `notify-send` en el `PATH` de Linux) y, en Windows, el estado del registro AUMID, que apunta a copias estables en `branding/` del _state dir_ (invariantes entre versiones; si está `partial`, `notification-register.js --install` lo repara).
+**Notificaciones de escritorio.** Cada entrega de un toast queda en `notification.log` (y `.1`) del mismo _state dir_, con evento, resultado, duración y error, y los despachos fallidos como `dispatch_failed`. Si un toast no aparece, `narrate-ctl status` informa en la línea `notificador:` si falta el binario `toastify` de su plataforma en `plugins/evolutivex-agents/vendor/toastify/` y, en Windows, el estado del registro AUMID, que apunta a copias estables en `branding/` del _state dir_ (invariantes entre versiones; si está `partial`, `notification-register.js --install` lo repara).
 
 **Locuciones corruptas.** Tras un diagnóstico manual, el remedio seguro es quitar
 la locución con `speech remove --label <etiqueta> [--voice <voz>]` y re-sintetizarla
