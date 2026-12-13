@@ -9,6 +9,9 @@
   "engine": {
     "aiVoiceInterConnector": "0.45.0"
   },
+  "overrides": {
+    "uuid": "^11.1.1"
+  },
   "scripts": {
     "build": "node build.mjs",
     "check-dist": "node build.mjs --check",
