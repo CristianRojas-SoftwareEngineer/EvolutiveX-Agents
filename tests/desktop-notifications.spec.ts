@@ -158,9 +158,9 @@ test("ToastifyNotificationAdapter: cuerpo por stdin, título posicional y appId 
   });
   const args = calls[1]!.args;
   assert.equal(args[args.indexOf("--app-id") + 1], "EvolutiveX.Agents");
-  // En Windows la imagen del evento no se pasa: toastify la emitiría grande.
-  assert.ok(!args.includes("--image"));
-  assert.ok(!args.includes("--icon"));
+  // En Windows la imagen viaja con --image; el binario vendorizado la emite
+  // como icono pequeño (appLogoOverride) por el parche local de notify-rust.
+  assert.equal(args[args.indexOf("--image") + 1], "/ruta/icon.png");
   assert.equal(args[args.indexOf("--sound-name") + 1], "SMS");
 
   const linux = toastifyHarness({ platform: "linux" });

@@ -43,21 +43,36 @@ x64/arm64, macOS arm64/x64). El pin vigente es el commit
 0.5.5, `notify-rust` 4.18.2 por lockfile), compilado con Rust 1.96.0; el
 mismo SHA consta en el `NOTICE` raíz y en su copia del paquete.
 
+El binario de Windows se compila con un parche local sobre `notify-rust`
+(versión fijada por el lockfile de `toastify`): sin él, la imagen del evento
+se emite sin placement y Windows la pinta grande bajo el texto; con él, se
+emite como icono pequeño de cabecera (`appLogoOverride`, recorte circular).
+El parche versionado es
+`patches/notify-rust-windows-icon-placement.patch` y solo afecta al binario
+de Windows; Linux y macOS se compilan sin parche.
+
 Para actualizar los binarios a un commit nuevo:
 
 1. Clonar `hoodie/toastify`, apartar el SHA completo nuevo y actualizar ese
    SHA en esta sección y en el `NOTICE`.
-2. Compilar con `cargo build --release --locked` en cada destino: en un host
-   Windows para `windows-x64/toastify.exe`; en un contenedor
+2. Compilar con `cargo build --release --locked` en cada destino. Para
+   Windows, antes de compilar: copiar la fuente de la versión de
+   `notify-rust` que fija el lockfile (p. ej. desde el registro de crates),
+   aplicar el parche con `git apply --ignore-whitespace` sobre esa copia
+   —las fuentes de la crate traen CRLF— y declarar
+   `notify-rust = { path = "../notify-rust-patched" }` en una sección
+   `[patch.crates-io]` agregada al `Cargo.toml` del clon; compilar sin
+   `--locked` en ese clon.
+3. En un host Windows para `windows-x64/toastify.exe`; en un contenedor
    `rust:1.96-bookworm` para `linux-x64/toastify` —y otro contenedor con
    `--platform linux/arm64` para `linux-arm64/toastify`—, despojando símbolos
    con `strip` en Linux; en un Mac (o en un job temporal de CI sobre el
    executor macOS, descargando los artefactos) para `macos-arm64/toastify`
    (nativo arm64) y `macos-x64/toastify` (`--target x86_64-apple-darwin`).
-3. Copiar cada ejecutable a su carpeta en `vendor/toastify/` y fijar el bit
+4. Copiar cada ejecutable a su carpeta en `vendor/toastify/` y fijar el bit
    de ejecución en git (`git update-index --chmod=+x`) en los binarios Unix:
    desde Windows el sistema de archivos no lo conserva solo.
-4. Ejecutar `npm run build` para regenerar `vendor/SHA256SUMS` y commitear
+5. Ejecutar `npm run build` para regenerar `vendor/SHA256SUMS` y commitear
    binarios, manifiesto y el nuevo pin juntos. `npm run check-dist` debe
    quedar en verde antes de seguir.
 

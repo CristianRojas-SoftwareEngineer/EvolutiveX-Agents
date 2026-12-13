@@ -1,0 +1,22 @@
+diff --git a/src/windows.rs b/src/windows.rs
+index 347938a..5632cc0 100644
+--- a/src/windows.rs
++++ b/src/windows.rs
+@@ -9,7 +9,7 @@ use std::{
+     sync::mpsc::{channel, Receiver},
+ };
+ 
+-use winrt_notification::{Toast, ToastDismissalReason};
++use winrt_notification::{IconCrop, Toast, ToastDismissalReason};
+ 
+ pub(crate) fn show_notification(notification: &Notification) -> Result<NotificationHandle> {
+     let (sender, receiver) = channel();
+@@ -90,7 +90,7 @@ fn build_toast(notification: &Notification) -> Toast {
+         toast = toast.scenario(scenario);
+     }
+     if let Some(image_path) = &notification.path_to_image {
+-        toast = toast.image(Path::new(&image_path), "");
++        toast = toast.icon(Path::new(&image_path), IconCrop::Circular, "");
+     }
+ 
+     toast

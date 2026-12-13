@@ -19,7 +19,10 @@ de la MPL-2.0 con el aviso de copyright; no elimines ni alteres esos avisos
   Copyright © Hendrik Sollich. Licencia dual MIT o Apache-2.0 (ver
   `vendor/toastify/LICENSE-MIT` y `vendor/toastify/LICENSE-APACHE`). El
   binario incorpora `notify-rust` y sus dependencias Rust bajo esas mismas
-  licencias permisivas.
+  licencias permisivas. El ejecutable de Windows incluye además un parche
+  local de una línea sobre `notify-rust` (ver
+  `patches/notify-rust-windows-icon-placement.patch`) que emite la imagen
+  del evento como icono pequeño de cabecera en lugar de imagen grande.
 - **`commander`** (`13.1.0`) — Copyright © 2011 TJ Holowaychuk. Licencia MIT.
 - **`SnoreToast`** (`vendor/snoreToast/`) — Copyright © KDE / Hannah von Reth.
   Licencia GNU Lesser General Public License v3.0 (ver `vendor/snoreToast/LICENSE`).
