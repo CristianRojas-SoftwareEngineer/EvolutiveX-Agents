@@ -377,7 +377,7 @@ function exitSilently() {
   process.exit(0);
 }
 function daemonStatusMessage(status) {
-  const reason = status.kind === "degraded" ? `el daemon reporta degraded (${status.degraded})` : "el estado del daemon es incierto";
+  const reason = status.kind === "degraded" ? `el daemon reporta degraded (${status.degraded})` : status.exitCode === 5 ? "el daemon no responde (daemon_unreachable, exit 5)" : "el estado del daemon es incierto";
   return `EvolutiveX Agents: ${reason}. Ejecuta ai-voice-interconnector daemon status --json para diagnosticarlo; el daemon no se arranc\xF3.`;
 }
 function checkVoice(cli, voice) {

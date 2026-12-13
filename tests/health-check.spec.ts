@@ -329,6 +329,24 @@ test("sano + daemon stopped degraded: avisa remitiendo a daemon status y no arra
   }
 });
 
+test("sano + daemon status exit 5: avisa daemon_unreachable por su nombre y no arranca", () => {
+  const dir = makeTempDir("avi-plugin-health-cli-");
+  try {
+    const { argvLog } = makeFakeCli(dir, {
+      doctorJson: healthyDoctorJson(),
+      daemonJson: JSON.stringify({ reason: "daemon_unreachable" }),
+      daemonExit: 5,
+    });
+    const res = runHealth(dir);
+    assert.equal(res.status, 0);
+    assert.match(res.stdout, /systemMessage/);
+    assert.match(res.stdout, /daemon_unreachable, exit 5/);
+    assert.equal(startCount(argvLog), 0);
+  } finally {
+    removeDir(dir);
+  }
+});
+
 test("sano + daemon running warm_failed: avisa del fallo de calentamiento y no arranca", () => {
   const dir = makeTempDir("avi-plugin-health-cli-");
   try {

@@ -119,6 +119,35 @@ test("status añade el notificador y la ruta de notification.log sin alterar las
   assert.match(res.stdout, /state dir: {8}/);
 });
 
+test("status muestra la cola pendiente, el worker y la operación de voz en curso", () => {
+  const empty = runCtl(["status"]);
+  assert.equal(empty.status, 0);
+  assert.match(empty.stdout, /cola pendiente:\s+0 pendientes/);
+  assert.match(empty.stdout, /worker:\s+sin worker/);
+  assert.match(empty.stdout, /operación de voz:\s+sin operación/);
+  const queueDirPath = join(pluginStateDir(), "queue");
+  mkdirSync(queueDirPath, { recursive: true });
+  writeFileSync(
+    join(queueDirPath, "000000000001-0000000000000-0000000001-x.json"),
+    "{}",
+  );
+  writeFileSync(join(pluginStateDir(), "worker.pid"), String(process.pid));
+  const lockDir = join(pluginStateDir(), "voice-operation.lock");
+  mkdirSync(lockDir, { recursive: true });
+  writeFileSync(join(lockDir, "owner"), String(process.pid));
+  const res = runCtl(["status"]);
+  assert.equal(res.status, 0);
+  assert.match(res.stdout, /cola pendiente:\s+1 pendiente/);
+  assert.match(
+    res.stdout,
+    new RegExp(`worker:\\s+activo \\(pid ${process.pid}\\)`),
+  );
+  assert.match(
+    res.stdout,
+    new RegExp(`operación de voz:\\s+en curso \\(pid ${process.pid}\\)`),
+  );
+});
+
 test("diagnoseNotifier comprueba en cada plataforma lo que la entrega necesita", async () => {
   const base: NotifierDiagnosticDeps = {
     pluginRoot: () => join("raiz", "plugin"),

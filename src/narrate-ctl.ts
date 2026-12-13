@@ -38,7 +38,9 @@ import {
   notificationLogPath,
   readWorkerPid,
   stateDir,
+  voiceOperationLockPath,
 } from "./lib/state-dir.js";
+import { readOwnerPid } from "./lib/rename-claim.js";
 import { isAlive, killProcessTree } from "./lib/process.js";
 import { resolveCli, runCli } from "./voice/resolve-cli.js";
 import { ANNOUNCEMENTS } from "./voice/message/static-announcements.js";
@@ -60,7 +62,7 @@ import {
 import { normalizeVoiceName } from "./lib/voice-name.js";
 import { diagnoseNotifier } from "./notifications/notifier-diagnostic.js";
 import { uninstallAction } from "./notifications/register.js";
-import { clearQueue } from "./voice/queue.js";
+import { clearQueue, listPending } from "./voice/queue.js";
 import {
   UNEXPECTED_RESPONSE_MESSAGE,
   engineFailure,
@@ -104,11 +106,31 @@ async function printStatus(): Promise<void> {
   // Etiquetas alineadas a 18 columnas también con la más larga
   // (`notification log:`), para que todos los valores arranquen igual.
   const row = (label: string, value: string) => `${label.padEnd(18)}${value}`;
+  // Estado de ejecución en solo lectura: la cola cuenta archivos presentes
+  // (los inválidos los descarta el worker al reclamarlos) y «activo» exige
+  // PID entero y proceso vivo, la misma semántica que los locks.
+  const pending = listPending().length;
+  const workerPid = readWorkerPid();
+  const worker =
+    Number.isInteger(workerPid) && isAlive(workerPid)
+      ? `activo (pid ${workerPid})`
+      : "sin worker";
+  const operationOwner = readOwnerPid(voiceOperationLockPath());
+  const operation =
+    operationOwner !== undefined && isAlive(operationOwner)
+      ? `en curso (pid ${operationOwner})`
+      : "sin operación";
   const lines = [
     row("preferencias:", "/config → evolutivex-agents.*"),
     row("voz activa:", describeVoice(readActiveVoice())),
     row("clave de Gemini:", cfg.geminiApiKey ? "configurada" : "ausente"),
     row("state dir:", stateDir()),
+    row(
+      "cola pendiente:",
+      pending === 1 ? "1 pendiente" : `${pending} pendientes`,
+    ),
+    row("worker:", worker),
+    row("operación de voz:", operation),
     row(
       "notificador:",
       `${notifier.available ? "disponible" : "no disponible"} (${notifier.detail})`,

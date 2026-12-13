@@ -78,7 +78,9 @@ function daemonStatusMessage(status: DaemonStatusResult): string {
   const reason =
     status.kind === "degraded"
       ? `el daemon reporta degraded (${status.degraded})`
-      : "el estado del daemon es incierto";
+      : status.exitCode === 5
+        ? "el daemon no responde (daemon_unreachable, exit 5)"
+        : "el estado del daemon es incierto";
   return (
     `EvolutiveX Agents: ${reason}. Ejecuta ` +
     "ai-voice-interconnector daemon status --json para diagnosticarlo; " +

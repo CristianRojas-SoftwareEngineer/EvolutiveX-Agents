@@ -3427,6 +3427,62 @@ function brandingDir() {
   return join(stateDir(), "branding");
 }
 
+// src/lib/rename-claim.ts
+import {
+  readdirSync,
+  readFileSync as readFileSync2,
+  renameSync,
+  rmSync,
+  statSync
+} from "node:fs";
+import { join as join2 } from "node:path";
+var STALE_CLAIM_MS = 6e4;
+function removePath(path, recursive) {
+  rmSync(path, recursive ? { recursive: true, force: true } : { force: true });
+}
+function readOwnerPid(dir) {
+  try {
+    const pid = Number(readFileSync2(join2(dir, "owner"), "utf8").trim());
+    return Number.isInteger(pid) && pid > 0 ? pid : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function claimStaleLock(lockPath, claimPath, readClaimedOwner, isAliveOwner, recursive) {
+  try {
+    renameSync(lockPath, claimPath);
+  } catch {
+    return false;
+  }
+  const claimed = readClaimedOwner();
+  if (claimed !== void 0 && isAliveOwner(claimed)) {
+    try {
+      renameSync(claimPath, lockPath);
+    } catch {
+    }
+    return false;
+  }
+  removePath(claimPath, recursive);
+  return true;
+}
+function releaseOwnedLockDir(lockDir) {
+  if (readOwnerPid(lockDir) === process.pid) removePath(lockDir, true);
+}
+function sweepStaleClaims(dir, prefix, maxAgeMs, recursive) {
+  try {
+    for (const name of readdirSync(dir)) {
+      if (!name.startsWith(prefix)) continue;
+      const path = join2(dir, name);
+      try {
+        if (Date.now() - statSync(path).mtimeMs > maxAgeMs)
+          removePath(path, recursive);
+      } catch {
+      }
+    }
+  } catch {
+  }
+}
+
 // src/lib/process.ts
 import { spawn, spawnSync } from "node:child_process";
 function isAlive(pid) {
@@ -3465,8 +3521,8 @@ import {
   spawn as spawn2,
   spawnSync as spawnSync2
 } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
-import { delimiter, join as join2 } from "node:path";
+import { existsSync, statSync as statSync2 } from "node:fs";
+import { delimiter, join as join3 } from "node:path";
 var BASE = "ai-voice-interconnector";
 function candidateNames() {
   if (process.platform !== "win32") return [BASE];
@@ -3479,9 +3535,9 @@ function resolveCli() {
   const names = candidateNames();
   for (const dir of dirs) {
     for (const name of names) {
-      const full = join2(dir, name);
+      const full = join3(dir, name);
       try {
-        if (existsSync(full) && statSync(full).isFile()) return full;
+        if (existsSync(full) && statSync2(full).isFile()) return full;
       } catch {
       }
     }
@@ -3530,14 +3586,14 @@ var ANNOUNCEMENTS = {
 };
 
 // src/voice/active-voice.ts
-import { readFileSync as readFileSync2, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync as readFileSync3, renameSync as renameSync2, rmSync as rmSync2, writeFileSync } from "node:fs";
 function readActiveVoice() {
   const voice = readOrUndefined(activeVoicePath());
   return voice ? { voice, source: "cache" } : { voice: DEFAULT_VOICE, source: "default" };
 }
 function readOrUndefined(path) {
   try {
-    return readFileSync2(path, "utf8").trim() || void 0;
+    return readFileSync3(path, "utf8").trim() || void 0;
   } catch {
     return void 0;
   }
@@ -3546,64 +3602,6 @@ function readOrUndefined(path) {
 // src/voice/operation-lock.ts
 import { mkdirSync as mkdirSync2, rmSync as rmSync3, writeFileSync as writeFileSync2 } from "node:fs";
 import { basename, join as join4 } from "node:path";
-
-// src/lib/rename-claim.ts
-import {
-  readdirSync,
-  readFileSync as readFileSync3,
-  renameSync as renameSync2,
-  rmSync as rmSync2,
-  statSync as statSync2
-} from "node:fs";
-import { join as join3 } from "node:path";
-var STALE_CLAIM_MS = 6e4;
-function removePath(path, recursive) {
-  rmSync2(path, recursive ? { recursive: true, force: true } : { force: true });
-}
-function readOwnerPid(dir) {
-  try {
-    const pid = Number(readFileSync3(join3(dir, "owner"), "utf8").trim());
-    return Number.isInteger(pid) && pid > 0 ? pid : void 0;
-  } catch {
-    return void 0;
-  }
-}
-function claimStaleLock(lockPath, claimPath, readClaimedOwner, isAliveOwner, recursive) {
-  try {
-    renameSync2(lockPath, claimPath);
-  } catch {
-    return false;
-  }
-  const claimed = readClaimedOwner();
-  if (claimed !== void 0 && isAliveOwner(claimed)) {
-    try {
-      renameSync2(claimPath, lockPath);
-    } catch {
-    }
-    return false;
-  }
-  removePath(claimPath, recursive);
-  return true;
-}
-function releaseOwnedLockDir(lockDir) {
-  if (readOwnerPid(lockDir) === process.pid) removePath(lockDir, true);
-}
-function sweepStaleClaims(dir, prefix, maxAgeMs, recursive) {
-  try {
-    for (const name of readdirSync(dir)) {
-      if (!name.startsWith(prefix)) continue;
-      const path = join3(dir, name);
-      try {
-        if (Date.now() - statSync2(path).mtimeMs > maxAgeMs)
-          removePath(path, recursive);
-      } catch {
-      }
-    }
-  } catch {
-  }
-}
-
-// src/voice/operation-lock.ts
 var LOCK_BUSY_EXIT = 6;
 var depth = 0;
 function withVoiceOperationLock(fn) {
@@ -4568,11 +4566,22 @@ async function printStatus() {
   const cfg = loadConfig();
   const notifier = await diagnoseNotifier();
   const row = (label, value) => `${label.padEnd(18)}${value}`;
+  const pending = listPending().length;
+  const workerPid = readWorkerPid();
+  const worker = Number.isInteger(workerPid) && isAlive(workerPid) ? `activo (pid ${workerPid})` : "sin worker";
+  const operationOwner = readOwnerPid(voiceOperationLockPath());
+  const operation = operationOwner !== void 0 && isAlive(operationOwner) ? `en curso (pid ${operationOwner})` : "sin operaci\xF3n";
   const lines = [
     row("preferencias:", "/config \u2192 evolutivex-agents.*"),
     row("voz activa:", describeVoice(readActiveVoice())),
     row("clave de Gemini:", cfg.geminiApiKey ? "configurada" : "ausente"),
     row("state dir:", stateDir()),
+    row(
+      "cola pendiente:",
+      pending === 1 ? "1 pendiente" : `${pending} pendientes`
+    ),
+    row("worker:", worker),
+    row("operaci\xF3n de voz:", operation),
     row(
       "notificador:",
       `${notifier.available ? "disponible" : "no disponible"} (${notifier.detail})`

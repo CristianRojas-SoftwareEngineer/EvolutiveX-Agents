@@ -17,10 +17,10 @@ invisible cuando todo va bien y fácil de reparar cuando no.
 
 - Reintentar `daemon start` con backoff cuando el daemon queda en `warming` y
   deriva en `warm_failed`.
-- Distinguir en el aviso de `SessionStart` entre modelo ausente
-  (`model_missing`, exit 4) y daemon inalcanzable (`daemon_unreachable`, exit 5).
 - Revisar el timeout de la ruta LLM (hoy 8 s) para que la caída a `local` sea más
   rápida cuando no hay conectividad.
+- Sustituir `node-notifier` por adaptadores propios de entrega: ver
+  [deuda técnica diferida](issues/node-notifier-replacement.md).
 
 ### Diagnóstico y control
 
@@ -30,12 +30,12 @@ invisible cuando todo va bien y fácil de reparar cuando no.
   consumo de tokens.
 - Comando `doctor` del plugin: CLI del motor, modelos, daemon, clave de entorno y
   preferencias en una sola pasada.
-- `narrate-ctl status` con el estado de la cola de narración existente (`pendientes`, worker activo).
 
 ### Configuración
 
 - Timeouts por hook, en lugar de los valores fijos de `plugins/evolutivex-agents/hooks/hooks.json`.
-- Perfiles de voz por evento (`voice-stop`, `voice-notification`, …).
+- Perfiles de voz por evento (`voice-stop`, `voice-notification`, …) y por
+  proyecto, sobre la voz activa única de `/config`.
 - Umbral de oraciones de la degradación local configurable.
 - Activación selectiva de hooks sin editar `plugins/evolutivex-agents/hooks/hooks.json`.
 
@@ -54,20 +54,13 @@ perder la fidelidad al turno ni la privacidad por defecto.
 
 - Inyectar `cwd`, branch y últimos archivos modificados en el prompt del LLM.
 - Narrar diffs en modo local determinista: archivos y líneas cambiadas.
-- Anuncios de `Notification` con el tipo de permiso (bash/read/write).
-- Si el contexto crece, cachear y limitar la cola de mensajes para que el costo
-  no dependa del tamaño del transcript.
-
-### Voz
-
-- Perfiles de voz por evento y voces por proyecto, sobre la voz activa única
-  de `/config`.
-- Mostrar la operación en curso (síntesis, clonación, doblaje) en `status`.
+- Que el anuncio de voz de `Notification` incluya el tipo de permiso
+  (bash/read/write); el toast ya nombra la herramienta y su entrada.
 
 ### Distribución
 
-- Publicar en el marketplace de Claude.ai con ficha, screenshots y validación
-  estricta.
+- Publicar en el marketplace de Claude.ai con ficha y screenshots (la
+  validación estricta ya corre en CI).
 - Avisar en `SessionStart` cuando haya una versión nueva del plugin.
 - Ofrecer instalación nativa vía Homebrew tap o Scoop bucket.
 
@@ -93,7 +86,6 @@ perder la fidelidad al turno ni la privacidad por defecto.
 
 - Motor AI Voice-InterConnector en `v1.0.0`, publicado y estable.
 - Plugin sin deprecaciones ni APIs experimentales.
-- Smoke test E2E automatizado en CI sobre Linux, Windows y macOS.
 - Documentación completa: usuario, desarrollo, arquitectura y contrato.
 - Publicación en el marketplace de Claude.ai con validación estricta.
 - Changelog limpio, con cada entrada vinculada a su PR o issue.
