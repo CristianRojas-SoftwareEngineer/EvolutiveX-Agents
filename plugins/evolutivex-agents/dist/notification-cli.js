@@ -4215,7 +4215,7 @@ var ToastifyNotificationAdapter = class {
       NOTIFICATION_DISPLAY_NAME,
       ...sound !== void 0 ? ["--sound-name", sound] : [],
       ...useAppId ? ["--app-id", payload.appId] : [],
-      ...payload.icon !== void 0 ? [this.platform === "linux" ? "--icon" : "--image", payload.icon] : [],
+      ...payload.icon !== void 0 && this.platform !== "win32" ? [this.platform === "linux" ? "--icon" : "--image", payload.icon] : [],
       payload.title,
       "-"
     ];

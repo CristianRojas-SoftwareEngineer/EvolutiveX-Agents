@@ -168,13 +168,18 @@ export class ToastifyNotificationAdapter implements NotificationService {
     const binary = this.resolveBinary();
     const sound = toastifySoundName(payload, this.platform);
     const useAppId = await this.shouldUseAppId(payload);
+    // En Windows no se pasa la imagen del evento: toastify la emite sin
+    // placement y el sistema la pinta grande bajo el texto, ocupando casi
+    // todo el toast. Sin imagen, el recuadro queda compacto con el icono de
+    // la aplicación que aporta el registro AUMID. En Linux la imagen viaja
+    // como icono (`--icon`) y en macOS como imagen del contenido (`--image`).
     const args = [
       "send",
       "--app-name",
       NOTIFICATION_DISPLAY_NAME,
       ...(sound !== undefined ? ["--sound-name", sound] : []),
       ...(useAppId ? ["--app-id", payload.appId!] : []),
-      ...(payload.icon !== undefined
+      ...(payload.icon !== undefined && this.platform !== "win32"
         ? [this.platform === "linux" ? "--icon" : "--image", payload.icon]
         : []),
       payload.title,

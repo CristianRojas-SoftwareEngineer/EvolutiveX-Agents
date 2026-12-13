@@ -158,8 +158,19 @@ test("ToastifyNotificationAdapter: cuerpo por stdin, título posicional y appId 
   });
   const args = calls[1]!.args;
   assert.equal(args[args.indexOf("--app-id") + 1], "EvolutiveX.Agents");
-  assert.equal(args[args.indexOf("--image") + 1], "/ruta/icon.png");
+  // En Windows la imagen del evento no se pasa: toastify la emitiría grande.
+  assert.ok(!args.includes("--image"));
+  assert.ok(!args.includes("--icon"));
   assert.equal(args[args.indexOf("--sound-name") + 1], "SMS");
+
+  const linux = toastifyHarness({ platform: "linux" });
+  await linux.adapter.notify({
+    title: "Hola",
+    message: "Mundo",
+    icon: "/ruta/icon.png",
+  });
+  const linuxArgs = linux.calls[0]!.args;
+  assert.equal(linuxArgs[linuxArgs.indexOf("--icon") + 1], "/ruta/icon.png");
 
   await adapter.notify({
     title: "Hola",
