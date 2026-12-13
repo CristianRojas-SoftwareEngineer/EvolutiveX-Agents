@@ -96,6 +96,28 @@ function makeFakeCli(
   return cliPath;
 }
 
+/**
+ * Encola con las notificaciones de escritorio desactivadas. La instantánea por
+ * defecto de enqueuePayload lleva notificationsEnabled=true y el worker la
+ * respeta por encima de su propio entorno, así que poner
+ * CLAUDE_PLUGIN_OPTION_NOTIFICATIONSENABLED=false solo en el subproceso (como
+ * hace runWorker) no basta: cada problema de voz nuevo entrega un toast real
+ * del SO desde el state dir temporal de la prueba. Quien pasa una instantánea
+ * explícita manda sobre estos valores.
+ */
+function enqueue(
+  payload: Parameters<typeof enqueuePayload>[0],
+  voice: string,
+  snapshot?: Partial<Parameters<typeof enqueuePayload>[2]>,
+): string {
+  return enqueuePayload(payload, voice, {
+    messageMode: "local",
+    voiceEnabled: true,
+    notificationsEnabled: false,
+    ...snapshot,
+  });
+}
+
 /** Ejecuta el worker real sin notificaciones de escritorio. */
 function runWorker(env: NodeJS.ProcessEnv): { status: number | null } {
   const res = spawnSync(process.execPath, [WORKER], {
@@ -123,7 +145,7 @@ test("worker narra dos payloads encolados en orden, sin duplicados y con la voz 
   });
 
   // Encolar dos payloads directamente en la cola del state dir aislado.
-  enqueuePayload(
+  enqueue(
     {
       session_id: "s1",
       hook_event_name: "UserPromptSubmit",
@@ -131,7 +153,7 @@ test("worker narra dos payloads encolados en orden, sin duplicados y con la voz 
     },
     "custom",
   );
-  enqueuePayload(
+  enqueue(
     {
       session_id: "s2",
       hook_event_name: "Stop",
@@ -199,7 +221,7 @@ test("worker registra excepciones inesperadas y libera el lock", () => {
     XDG_STATE_HOME: dir,
     GEMINI_API_KEY: undefined,
   });
-  enqueuePayload(
+  enqueue(
     {
       hook_event_name: "Stop",
       last_assistant_message: 42,
@@ -234,7 +256,7 @@ test("worker recupera lock huérfano (PID muerto en worker.pid) y drena la cola"
 
   ensureStateDir();
   writeFileSync(workerPidPath(), "999999", "utf8");
-  enqueuePayload(
+  enqueue(
     {
       session_id: "s-stale",
       hook_event_name: "Stop",
@@ -281,7 +303,7 @@ test("worker con worker.pid vacío reciente lo trata como ocupado y no drena", (
   });
   ensureStateDir();
   writeFileSync(workerPidPath(), "", "utf8");
-  enqueuePayload(
+  enqueue(
     {
       session_id: "s-empty",
       hook_event_name: "Stop",
@@ -315,7 +337,7 @@ test("worker con worker.pid vacío envejecido lo reclama y drena", () => {
   writeFileSync(workerPidPath(), "", "utf8");
   const old = new Date(Date.now() - 60_000);
   utimesSync(workerPidPath(), old, old);
-  enqueuePayload(
+  enqueue(
     {
       session_id: "s-staleempty",
       hook_event_name: "Stop",
@@ -365,7 +387,7 @@ test("worker respeta la instantánea del ítem: con voiceEnabled false no narra 
     GEMINI_API_KEY: undefined,
   });
 
-  enqueuePayload(
+  enqueue(
     {
       session_id: "s-snapshot",
       hook_event_name: "Stop",
@@ -409,7 +431,7 @@ test("worker respeta lock activo (PID vivo en worker.pid) y sale sin drenar", ()
   ensureStateDir();
   // process.pid está vivo durante toda la ejecución del test.
   writeFileSync(workerPidPath(), String(process.pid), "utf8");
-  enqueuePayload(
+  enqueue(
     {
       session_id: "s-live",
       hook_event_name: "Stop",
@@ -466,7 +488,7 @@ test("worker registra la pista de cada reason de speech play y degrada el descon
 
   // El noveno ítem se narra con la voz custom, que aún no está clonada.
   for (let i = 1; i <= 9; i++) {
-    enqueuePayload(
+    enqueue(
       {
         session_id: `p${i}`,
         hook_event_name: "UserPromptSubmit",
@@ -529,7 +551,7 @@ test("worker registra la pista de cada reason de speech say", () => {
   });
 
   for (const [i, text] of ["uno", "dos", "tres"].entries()) {
-    enqueuePayload(
+    enqueue(
       {
         session_id: `s${i + 1}`,
         hook_event_name: "Stop",
@@ -574,7 +596,7 @@ test("worker registra el voice_not_found de custom en voice-problem.json y una n
     PATH: cliDir + delimiter + process.env.PATH,
   };
   const narrateOnce = (session: string) => {
-    enqueuePayload(
+    enqueue(
       { session_id: session, hook_event_name: "UserPromptSubmit", prompt: "x" },
       "custom",
     );
@@ -617,7 +639,7 @@ function runWorkerWithOneLogLine(setup: () => void, label: string): void {
   });
   ensureStateDir();
   setup();
-  enqueuePayload(
+  enqueue(
     {
       session_id: "r1",
       hook_event_name: "Stop",
