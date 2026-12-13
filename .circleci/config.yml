@@ -355,6 +355,43 @@ jobs:
             echo "Smoke ($SMOKE) y tag $CIRCLE_TAG ligados: solo bump y changelog difieren."
             echo "[STEP] Verificar la identidad smoke-tag del release - FIN"
 
+  # TEMPORAL (rama de migración toastify): produce los binarios macOS
+  # vendorizados como artefactos. Se retira antes del merge a main.
+  build-toastpon-macos-binaries:
+    macos:
+      xcode: "26.4.0"
+    resource_class: m4pro.medium
+    steps:
+      - checkout
+      - run:
+          name: Instalar Rust fijado vía rustup
+          command: |
+            mkdir -p ~/toastify-artifacts
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.96.0 --profile minimal
+            echo 'source "$HOME/.cargo/env"' >> "$BASH_ENV"
+            # shellcheck disable=SC1090
+            . "$HOME/.cargo/env"
+            rustc --version
+      - run:
+          name: Compilar toastify para arm64 y x64 y guardar artefactos
+          command: |
+            [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+            git clone --quiet https://github.com/hoodie/toastify.git ~/toastify-build
+            git -C ~/toastify-build checkout --quiet 710440e950edd2c8006df8cd846fc9bbf2daaf48
+            cargo build --release --locked --manifest-path ~/toastify-build/Cargo.toml
+            cp ~/toastify-build/target/release/toastify ~/toastify-artifacts/toastify-macos-arm64
+            strip ~/toastify-artifacts/toastify-macos-arm64
+            rustup target add x86_64-apple-darwin
+            cargo build --release --locked --manifest-path ~/toastify-build/Cargo.toml --target x86_64-apple-darwin
+            cp ~/toastify-build/target/x86_64-apple-darwin/release/toastify ~/toastify-artifacts/toastify-macos-x64
+            strip ~/toastify-artifacts/toastify-macos-x64
+            file ~/toastify-artifacts/toastify-macos-arm64 ~/toastify-artifacts/toastify-macos-x64
+            shasum -a 256 ~/toastify-artifacts/toastify-macos-arm64 ~/toastify-artifacts/toastify-macos-x64
+            ls -l ~/toastify-artifacts/
+      - store_artifacts:
+          path: ~/toastify-artifacts
+          when: always
+
 workflows:
   verify:
     # Sin filtros de branches en los cuatro jobs de verificación continua:
@@ -367,6 +404,7 @@ workflows:
       - test-linux
       - test-windows
       - test-macos
+      - build-toastpon-macos-binaries
       - verify-release-tag:
           filters:
             branches:

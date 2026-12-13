@@ -5,37 +5,64 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // Compila los entry points de src/ a bundles autocontenidos en
-// plugins/evolutivex-agents/dist/ con esbuild, sincroniza los binarios
-// redistribuibles de node-notifier en plugins/evolutivex-agents/vendor/ y
-// copia LICENSE y NOTICE desde la raíz (única fuente editable) al paquete del
-// plugin. Sin --check: escribe dist/, vendor/, LICENSE y NOTICE. Con --check:
-// verifica que están sincronizados con src/ y con la raíz (usado por CI) sin
-// tocar el árbol.
+// plugins/evolutivex-agents/dist/ con esbuild, regenera el manifiesto
+// SHA-256 de los binarios vendorizados en plugins/evolutivex-agents/vendor/
+// (toastify compilado desde el commit fijado y SnoreToast para el registro
+// AUMID, ambos commiteados) y copia LICENSE y NOTICE desde la raíz (única
+// fuente editable) al paquete del plugin. Sin --check: escribe dist/, el
+// manifiesto de vendor/, LICENSE y NOTICE. Con --check: verifica que están
+// sincronizados con src/ y con la raíz (usado por CI) sin tocar el árbol.
 import { build } from "esbuild";
-import { existsSync } from "node:fs";
-import { copyFile, cp, readdir, readFile, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { copyFile, readdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join, relative } from "node:path";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const pluginRoot = join(root, "plugins", "evolutivex-agents");
 const distDir = join(pluginRoot, "dist");
-const vendorSrcDir = join(root, "node_modules", "node-notifier", "vendor");
 const vendorOutDir = join(pluginRoot, "vendor");
+const VENDOR_MANIFEST = "SHA256SUMS";
 const LICENSE_FILES = ["LICENSE", "NOTICE"];
-const excludedAppleIcon = join(
-  vendorOutDir,
-  "mac.noindex",
-  "terminal-notifier.app",
-  "Contents",
-  "Resources",
-  "Terminal.icns",
-);
-// Ruta (con `/`) del único archivo de vendor que no se redistribuye.
-const EXCLUDED_APPLE_ICON_REL = relative(
-  vendorOutDir,
-  excludedAppleIcon,
-).replaceAll("\\", "/");
+
+/** SHA-256 hex de un archivo del árbol vendorizado. */
+async function sha256File(path) {
+  return createHash("sha256").update(await readFile(path)).digest("hex");
+}
+
+/** Líneas `<hash>  <ruta>` de cada archivo de vendor/ salvo el manifiesto. */
+async function vendorManifestLines() {
+  const files = (await listTreeFiles(vendorOutDir)).filter(
+    (rel) => rel !== VENDOR_MANIFEST,
+  );
+  const lines = [];
+  for (const rel of files) {
+    lines.push(`${await sha256File(join(vendorOutDir, rel))}  ${rel}`);
+  }
+  return lines;
+}
+
+/** Regenera `vendor/SHA256SUMS` desde el árbol commiteado (modo escritura). */
+async function writeVendorManifest() {
+  const lines = await vendorManifestLines();
+  await writeFile(
+    join(vendorOutDir, VENDOR_MANIFEST),
+    lines.join("\n") + "\n",
+    "utf8",
+  );
+}
+
+/** true si el manifiesto commiteado no coincide con el árbol vendorizado. */
+async function vendorManifestDrift() {
+  let recorded;
+  try {
+    recorded = await readFile(join(vendorOutDir, VENDOR_MANIFEST), "utf8");
+  } catch {
+    return true;
+  }
+  const expected = (await vendorManifestLines()).join("\n") + "\n";
+  return recorded.replaceAll("\r\n", "\n") !== expected;
+}
 
 /** Lista recursiva de archivos de un directorio, con rutas `/` relativas y ordenadas. */
 async function listTreeFiles(dir) {
@@ -190,32 +217,13 @@ if (isCheck) {
       );
     }
   }
-  // vendor/ debe ser copia exacta (conjunto de archivos y contenido) del
-  // vendor de node-notifier, menos el icono excluido: comparar solo la
-  // presencia dejaba pasar contenido alterado sin romper el gate.
-  const expectedVendor = (await listTreeFiles(vendorSrcDir)).filter(
-    (rel) => rel !== EXCLUDED_APPLE_ICON_REL,
-  );
-  const packagedVendor = await listTreeFiles(vendorOutDir);
-  let vendorDrift =
-    !existsSync(vendorSrcDir) ||
-    JSON.stringify(expectedVendor) !== JSON.stringify(packagedVendor);
-  if (!vendorDrift) {
-    for (const rel of expectedVendor) {
-      const [source, packaged] = await Promise.all([
-        readFile(join(vendorSrcDir, rel)),
-        readFile(join(vendorOutDir, rel)),
-      ]);
-      if (!source.equals(packaged)) {
-        vendorDrift = true;
-        break;
-      }
-    }
-  }
-  if (vendorDrift) {
+  // vendor/ son binarios commiteados (toastify vendorizado y SnoreToast del
+  // registro): el manifiesto SHA-256 commiteado fija su contenido exacto, así
+  // que un binario alterado rompe el gate aunque nadie regenere nada.
+  if (await vendorManifestDrift()) {
     drift = true;
     console.error(
-      "plugins/evolutivex-agents/vendor/ difiere de node_modules/node-notifier/vendor/. Ejecuta `npm ci` y `npm run build`.",
+      "plugins/evolutivex-agents/vendor/SHA256SUMS no coincide con el árbol vendorizado. Ejecuta `npm run build` y commitea el manifiesto resultante.",
     );
   }
   for (const name of LICENSE_FILES) {
@@ -245,11 +253,7 @@ if (isCheck) {
   console.log("plugins/evolutivex-agents/dist/ está sincronizado con src/.");
 } else {
   await Promise.all([build(baseOptions), build(transcriptOptions)]);
-  if (existsSync(vendorSrcDir)) {
-    await rm(vendorOutDir, { recursive: true, force: true });
-    await cp(vendorSrcDir, vendorOutDir, { recursive: true });
-    await rm(excludedAppleIcon, { force: true });
-  }
+  await writeVendorManifest();
   for (const name of LICENSE_FILES) {
     await copyFile(join(root, name), join(pluginRoot, name));
   }
