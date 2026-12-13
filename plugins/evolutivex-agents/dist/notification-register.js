@@ -3906,11 +3906,11 @@ async function statusAction() {
   const { registry } = state;
   if (state.status === "absent") {
     process.stdout.write(
-      'not registered. Ejecuta `node "${CLAUDE_PLUGIN_ROOT}/dist/notification-register.js" --install` para habilitar el branding en Windows\n'
+      'no registrado. Ejecuta `node "${CLAUDE_PLUGIN_ROOT}/dist/notification-register.js" --install` para habilitar el branding en Windows\n'
     );
   } else if (state.status === "registered") {
     process.stdout.write(
-      `registered: AppUserModelID="${AUMID}" DisplayName="${DISPLAY_NAME}" (registro + .lnk SnoreToast OK)
+      `registrado: AppUserModelID="${AUMID}" DisplayName="${DISPLAY_NAME}" (registro + .lnk SnoreToast OK)
 `
     );
   } else {
@@ -3920,7 +3920,7 @@ async function statusAction() {
     );
     parts.push(state.lnkExists ? ".lnk: presente" : ".lnk: no presente");
     process.stdout.write(
-      `partially registered (${parts.join("; ")}). Ejecuta --install para reparar.
+      `registrado parcialmente (${parts.join("; ")}). Ejecuta --install para reparar.
 `
     );
   }

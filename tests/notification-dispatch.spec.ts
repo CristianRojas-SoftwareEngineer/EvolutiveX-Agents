@@ -84,7 +84,7 @@ test("un spawn que lanza también registra dispatch_failed y no propaga el error
   assert.match(logs[0] ?? "", /dispatch_failed.*EAGAIN/);
 });
 
-test("appendNotificationLog crea el directorio de estado si aún no existe", () => {
+test("appendNotificationLog crea el state dir si aún no existe", () => {
   const state = isolateStateDir();
   try {
     removeDir(state.dir);

@@ -15,7 +15,7 @@ import {
 } from "./provider.js";
 import { SUMMARY_SYSTEM_PROMPT } from "./prompts.js";
 
-// Modelo del Orchestrator (§5.4): gemini-3.1-flash-lite, probado en
+// Modelo gemini-3.1-flash-lite, probado en
 // producción. Verificar vigencia si Gemini cambia su catálogo.
 const MODEL = "gemini-3.1-flash-lite";
 const buildEndpointUrl = (model: string) =>

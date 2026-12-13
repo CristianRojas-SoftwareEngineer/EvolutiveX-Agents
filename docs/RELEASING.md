@@ -1,4 +1,4 @@
-# Proceso de release
+# Proceso de publicación
 
 Cómo se corta y publica una versión de **EvolutiveX Agents**. El proceso es deliberadamente más simple que el del motor ([AI-Voice-InterConnector/docs/RELEASING.md](https://github.com/CristianRojas-SoftwareEngineer/AI-Voice-InterConnector/blob/main/docs/RELEASING.md)): aquí no hay CI de publicación ni artefactos binarios por plataforma — el paquete del plugin vive en `plugins/evolutivex-agents/` y se distribuye clonando el repo con su `dist/` y `vendor/` commiteados, y **el release es un tag de git precedido por este checklist**. El CI de CircleCI corre en cada push como verificación continua (no participa del corte); Claude Code calcula la versión publicada desde `version` en `plugins/evolutivex-agents/.claude-plugin/plugin.json` en la rama del marketplace, en sincronía obligatoria con `package.json` y `CHANGELOG.md` (el tag fija la trazabilidad del corte y permite fijar la fuente con `#vX.Y.Z`).
 

@@ -15,9 +15,6 @@
 // genérico del ejecutable de SnoreToast. `patchIconLocation` inyecta o
 // reemplaza `IconLocation` en el `.lnk` ya generado y `parseIconLocation`
 // permite a `register.ts` verificar la idempotencia en `--install` y `--status`.
-//
-// Spec de referencia:
-//   https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/
 
 // --- Constantes del formato ---
 
@@ -30,7 +27,7 @@ const LINK_CLSID_BYTES = Buffer.from([
 // --- Helpers de codificación ---
 
 function buildCountedUnicodeString(s: string): Buffer {
-  // MS-SHLLINK §2.4 StringData: "Count" es el número de caracteres de la
+  // `StringData`: "Count" es el número de caracteres de la
   // cadena SIN terminador NUL (a diferencia de las cadenas C clásicas). El
   // conteo va en code units UTF-16, que es lo que mide `s.length`.
   const countBuf = Buffer.alloc(2);

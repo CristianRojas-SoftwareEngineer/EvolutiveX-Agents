@@ -238,6 +238,7 @@ test("hook-payload-notification-message: formatea eventos, repara mojibake y tru
     formatStopFailureMessage({ error: "custom_code" }),
     /custom_code/,
   );
+  assert.match(formatStopFailureMessage({}), /Error de API \(desconocido\)/);
   assert.equal(
     formatPermissionRequestMessage({
       tool_name: "Bash",

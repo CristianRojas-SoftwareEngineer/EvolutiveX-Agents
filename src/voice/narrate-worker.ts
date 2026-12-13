@@ -421,6 +421,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  log(`worker error: ${err?.message ?? err}`);
+  log(`error del worker: ${err?.message ?? err}`);
   process.exit(0);
 });

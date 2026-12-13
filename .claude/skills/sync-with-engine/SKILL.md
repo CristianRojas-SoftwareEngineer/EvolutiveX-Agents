@@ -1,6 +1,6 @@
 ---
 name: sync-with-engine
-description: Synchronizes the plugin with the latest published release of the AI Voice-InterConnector engine (drift diagnosis, plan, execution and propagation across code, tests, comments and documentation). Sincroniza el plugin con el motor.
+description: Synchronizes the plugin with the latest published release of the AI Voice-InterConnector engine (drift diagnosis, plan, execution and propagation across code, tests, comments and documentation). Spanish trigger: "sincroniza el plugin con el motor".
 when_to_use: Invoke with /sync-with-engine [tag] or when the user asks to synchronize or update the plugin against the engine, ai-voice-interconnector, the minimum engine version, or to reinstall the engine (sincronizar, actualizar respecto al motor, versión mínima, reinstalar el motor). Only on demand.
 argument-hint: "[tag]"
 ---

@@ -1,4 +1,4 @@
-# Changelog
+# Registro de cambios
 
 Todos los cambios notables de **EvolutiveX Agents** se documentan en este archivo.
 
@@ -24,6 +24,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - La reparación de mojibake no recodifica texto que mezcla caracteres fuera de Latin-1 (emoji, CJK), que antes podía corromper el Unicode válido.
 - `npm run check-dist` compara `vendor/` byte a byte (conjunto de archivos y contenido) contra el `vendor` de `node-notifier`, no solo su presencia.
 - El _runbook_ de release fija el commit del smoke, contrasta el tag contra ese commit (solo bump y changelog pueden diferir), sincroniza `package-lock.json` en el bump y usa las rutas actuales del paquete (`--plugin-dir` al subdirectorio del plugin y la ruta correcta de `plugin.json`).
+- Canonización del uso de lenguaje en todo el repo según la política por capas: los artefactos LLM del plugin y las skills locales pasan al inglés (con la salida al usuario restringida al español), la salida visible del CLI y de las notificaciones queda íntegramente en español con los valores máquina traducidos al mostrarse, los comentarios dejan de remitir a specs externas, los mensajes de scripts y de CI pasan al español, la norma de idioma de `AGENTS.md` incorpora la tabla por capas y un gate en la suite de tests delimita cada clase de defecto corregida.
 
 ## [0.3.0] — 2026-12-13
 
@@ -47,7 +48,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ### Corregido
 
-- Un despacho de notificación fallido (`dispatch_failed`) ya no se pierde si el directorio de estado todavía no existe: `notification.log` lo crea. El motivo del fallo se registra siempre en una sola línea.
+- Un despacho de notificación fallido (`dispatch_failed`) ya no se pierde si el _state dir_ todavía no existe: `notification.log` lo crea. El motivo del fallo se registra siempre en una sola línea.
 - Documentación alineada con el despacho desanclado (`INTEGRATION`, `VOICE_CLONING` y `RELEASING`).
 
 ## [0.2.0] — 2026-11-05

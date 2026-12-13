@@ -215,7 +215,7 @@ test("worker registra excepciones inesperadas y libera el lock", () => {
 
   assert.equal(result.status, 0);
   assert.equal(existsSync(workerPidPath()), false);
-  assert.match(readFileSync(workerLogPath(), "utf8"), /worker error:/);
+  assert.match(readFileSync(workerLogPath(), "utf8"), /error del worker:/);
 });
 
 test("worker recupera lock huérfano (PID muerto en worker.pid) y drena la cola", () => {

@@ -4,7 +4,7 @@ import { messageOf, recordFailure, recordSuccess } from "./guard.js";
 
 // ── Registro de bloques y persistencia ──────────────────────────────────────
 //
-// Cada bloque del transcript tiene una clave estable (ver RESOLVER) y una
+// Cada bloque del transcript tiene una clave estable y una
 // entrada `{ time, duration?, fromEvent? }` en ms. Hora y duración las fija el
 // evento que las produce (`pinTiming`, marca `fromEvent`); el render solo crea una
 // entrada con su propia hora cuando no hay ninguna (bloques sin evento de

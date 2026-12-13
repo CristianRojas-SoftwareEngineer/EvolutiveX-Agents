@@ -90,7 +90,7 @@ test("status reporta el estado y jamás imprime el valor de una clave", () => {
   const res = runCtl(["status"], { GEMINI_API_KEY: sentinel });
   assert.equal(res.status, 0);
   assert.match(res.stdout, /preferencias: {5}\/config → evolutivex-agents\.\*/);
-  assert.match(res.stdout, /gemini key: {7}configurada/);
+  assert.match(res.stdout, /clave de Gemini: {2}configurada/);
   assert.ok(!res.stdout.includes(sentinel));
   assert.ok(!res.stderr.includes(sentinel));
 });
@@ -98,7 +98,7 @@ test("status reporta el estado y jamás imprime el valor de una clave", () => {
 test("status sin GEMINI_API_KEY reporta la clave ausente", () => {
   const res = runCtl(["status"]);
   assert.equal(res.status, 0);
-  assert.match(res.stdout, /gemini key: {7}ausente/);
+  assert.match(res.stdout, /clave de Gemini: {2}ausente/);
 });
 
 test("status no muestra preferencias: solo remite a /config", () => {
@@ -135,7 +135,7 @@ test("diagnoseNotifier comprueba en cada plataforma lo que la entrega necesita",
     readRegistrationState: async () => ({ status: "partial" }),
   });
   assert.equal(winPartial.available, true);
-  assert.match(winPartial.detail, /partial/);
+  assert.match(winPartial.detail, /parcial/);
   const winMissing = await diagnoseNotifier("win32", {
     ...base,
     fileExists: () => false,
@@ -263,7 +263,7 @@ function loggedArgvs(argvLog: string): string[][] {
     .map((line) => JSON.parse(line) as string[]);
 }
 
-test("say invoca speech say --text --daemon --json y no imprime el JSON del motor (contrato §12)", () => {
+test("say invoca speech say --text --daemon --json y no imprime el JSON del motor", () => {
   const dir = makeTempDir("avi-plugin-fakecli-");
   try {
     const { argvLog } = makeFakeCli(dir, [

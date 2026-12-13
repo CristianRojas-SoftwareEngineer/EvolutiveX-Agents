@@ -64,7 +64,7 @@ function readStringField(
 export function formatStopFailureMessage(
   payload: Record<string, unknown>,
 ): string {
-  const err = readStringField(payload, "error") ?? "unknown";
+  const err = readStringField(payload, "error") ?? "desconocido";
   let line1 = STOP_FAILURE_ERROR_MAP[err];
   if (!line1) line1 = `Error de API (${err})`;
 

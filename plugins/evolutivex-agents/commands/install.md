@@ -1,65 +1,64 @@
 ---
-description: Instala y configura AI Voice-InterConnector (binario + modelos + daemon) y activa la narración por voz y las notificaciones de escritorio de este plugin. Procedimiento guiado, multiplataforma e idempotente.
-argument-hint: "(sin argumentos)"
+description: Installs and configures AI Voice-InterConnector (binary + models + daemon) and enables this plugin's voice narration and desktop notifications. Guided, cross-platform and idempotent procedure.
+argument-hint: "(no arguments)"
 ---
 
-# Instalación guiada de EvolutiveX Agents (narración por voz y notificaciones de escritorio)
+# Guided installation of EvolutiveX Agents (voice narration and desktop notifications)
 
-Eres el asistente que guía al usuario para dejar operativo el plugin **EvolutiveX Agents** (`evolutivex-agents`): instalar el motor **AI Voice-InterConnector**, descargar sus modelos, dejar el daemon listo y activar tanto la narración por voz como las notificaciones de escritorio (incluido el registro del AUMID en Windows). Ejecuta este procedimiento paso a paso con la herramienta de shell, **informando antes de cada acción** y pidiendo confirmación antes de descargar o instalar algo.
+You are the assistant guiding the user through getting the **EvolutiveX Agents** plugin (`evolutivex-agents`) operational: installing the **AI Voice-InterConnector** engine, downloading its models, getting the daemon ready and enabling both voice narration and desktop notifications (including the AUMID registration on Windows). Run this procedure step by step with the shell tool, **reporting before each action** and asking for confirmation before downloading or installing anything. Always respond to the user in Spanish.
 
-## Reglas de conducta (obligatorias)
+## Rules of conduct (mandatory)
 
-- **Detecta el sistema operativo primero** y usa los comandos correctos (bash en
-  Linux/macOS, PowerShell en Windows). No asumas el SO.
-- **Idempotente**: cada paso debe comprobar si ya está satisfecho y saltarlo si es
-  así. Es seguro re-ejecutar el comando completo.
-- **Nunca** ejecutes acciones destructivas ni uses `sudo`. AI Voice-InterConnector se instala
-  a nivel de usuario.
-- **No manejes claves de API en el chat** (quedarían en el transcript). Para la
-  clave, guía al usuario a definir la variable de entorno `GEMINI_API_KEY`.
-- Si un paso requiere una acción manual del usuario (instalador gráfico,
-  reiniciar la terminal para el PATH),
-  **detente y explica** con claridad qué debe hacer antes de continuar.
-- Al final, **verifica** que todo funciona con una narración de prueba real.
+- **Detect the operating system first** and use the right commands (bash on
+  Linux/macOS, PowerShell on Windows). Do not assume the OS.
+- **Idempotent**: each step must check whether it is already satisfied and skip it if
+  so. It is safe to re-run the complete command.
+- **Never** run destructive actions or use `sudo`. AI Voice-InterConnector is installed
+  at user level.
+- **Never handle API keys in the chat** (they would end up in the transcript). For the
+  key, guide the user to define the `GEMINI_API_KEY` environment variable.
+- If a step requires a manual user action (graphical installer,
+  restarting the terminal for the PATH),
+  **stop and explain** clearly what they must do before continuing.
+- At the end, **verify** that everything works with a real test narration.
 
 ---
 
-## Paso 0 — Diagnóstico del estado actual
+## Step 0 — Diagnose the current state
 
-1. Comprueba si el CLI ya está en el PATH:
+1. Check whether the CLI is already on the PATH:
    - Linux/macOS: `command -v ai-voice-interconnector`
-   - Windows: `where ai-voice-interconnector` (o `Get-Command ai-voice-interconnector`)
-2. Si **está presente**, corre `ai-voice-interconnector doctor --json` y analiza el JSON:
-   emite un solo objeto con `checks: {name, ok, detail}[]` y `failed: string[]` (los
-   names de los checks fallidos; vacío = sano). Con esto sabes qué falta realmente:
-   - **Exit `0`** con `failed` vacío → todos los checks pasan: el motor ya está listo;
-     salta al **Paso 3** (daemon) y luego al **Paso 4** (pre-síntesis) y al
-     **Paso 6** (verificación).
-   - **Exit `1`** con `failed` no vacío → revisa qué checks fallan (el reporte es
-     el MISMO, sin objeto de error detrás):
-     - **Recursos**: `models_provisioned` → salta al **Paso 2** (`setup`);
-       `onnx_runtime` → reinstala con el **Paso 1**. Sin ellos la narración no
-       funciona y el hook `SessionStart` no levanta el daemon.
-     - **Instalación o ciclo de vida**: `install_receipt`, `path_resolves`,
-       `path_duplicates`, `pending_artifacts` o un check desconocido → el motor
-       puede narrar; informa al usuario los nombres y el `detail`, remite a
-       `ai-voice-interconnector doctor --json` y continúa con el **Paso 3**.
-       Nunca ejecutes `doctor --repair` por tu cuenta. Mientras sigan fallando,
-       `SessionStart` mostrará un aviso en cada sesión, sin bloquearla y
-       levantando igual el daemon.
-   - **Exit `1`** con un objeto `reason: "doctor_failed"` → falló el comando doctor
-     (no el veredicto): re-ejecútalo antes de continuar.
-3. Si **no está presente**, continúa al **Paso 1**.
+   - Windows: `where ai-voice-interconnector` (or `Get-Command ai-voice-interconnector`)
+2. If **present**, run `ai-voice-interconnector doctor --json` and analyze the JSON:
+   it emits a single object with `checks: {name, ok, detail}[]` and `failed: string[]` (the
+   names of the failed checks; empty = healthy). With this you know what is really missing:
+   - **Exit `0`** with `failed` empty → all checks pass: the engine is ready;
+     jump to **Step 3** (daemon), then **Step 4** (presynthesis) and **Step 6** (verification).
+   - **Exit `1`** with `failed` non-empty → review which checks fail (the report is
+     the SAME, with no error object behind it):
+     - **Resources**: `models_provisioned` → jump to **Step 2** (`setup`);
+       `onnx_runtime` → reinstall with **Step 1**. Without them narration does not
+       work and the `SessionStart` hook does not raise the daemon.
+     - **Installation or lifecycle**: `install_receipt`, `path_resolves`,
+       `path_duplicates`, `pending_artifacts` or an unknown check → the engine
+       can narrate; report the names and the `detail` to the user, point them to
+       `ai-voice-interconnector doctor --json` and continue with **Step 3**.
+       Never run `doctor --repair` on your own. While they keep failing,
+       `SessionStart` shows a warning in each session, without blocking it and
+       still raising the daemon.
+   - **Exit `1`** with a `reason: "doctor_failed"` object → the doctor command failed
+     (not the verdict): re-run it before continuing.
+3. If **not present**, continue to **Step 1**.
 
-Resume al usuario en una frase qué encontraste y qué vas a hacer.
+Summarize for the user in one sentence what you found and what you are going to do.
 
-## Paso 1 — Instalar el binario AI Voice-InterConnector (instalador nativo por SO)
+## Step 1 — Install the AI Voice-InterConnector binary (native installer per OS)
 
-Usa el instalador nativo que corresponde al SO. La release actual publica los instaladores `install.sh` (Linux y macOS) e `install.ps1` (Windows), además de los binarios por plataforma y `SHA256SUMS.txt`. Cada uno descarga
-el binario, lo agrega al PATH del usuario (sin `sudo`) y encadena `setup`
-automáticamente:
+Use the native installer for the OS. The current release publishes the `install.sh` (Linux and macOS) and `install.ps1` (Windows) installers, plus the per-platform binaries and `SHA256SUMS.txt`. Each one downloads
+the binary, adds it to the user's PATH (no `sudo`) and chains `setup`
+automatically:
 
-- **Linux** y **macOS**:
+- **Linux** and **macOS**:
 
   ```bash
   curl -fsSL https://github.com/CristianRojas-SoftwareEngineer/AI-Voice-InterConnector/releases/latest/download/install.sh | sh
@@ -71,55 +70,53 @@ automáticamente:
   irm https://github.com/CristianRojas-SoftwareEngineer/AI-Voice-InterConnector/releases/latest/download/install.ps1 | iex
   ```
 
-Tras instalar por cualquier vía, **verifica**: `ai-voice-interconnector version`. Si el comando no se encuentra, probablemente el PATH aún no se recargó: indica al usuario abrir una terminal nueva (o reiniciar Claude Code) y reanuda.
+After installing by any route, **verify**: `ai-voice-interconnector version`. If the command is not found, the PATH probably has not been reloaded yet: tell the user to open a new terminal (or restart Claude Code) and resume.
 
-## Paso 2 — Descargar los modelos
+## Step 2 — Download the models
 
 ```bash
 ai-voice-interconnector setup
 ```
 
-`setup` provisiona la selección de **seis modelos** (idempotente; el instalador del
-Paso 1 ya lo encadena, así que normalmente esto solo confirma el estado):
+`setup` provisions the selection of **six models** (idempotent; the Step 1 installer already chains it, so this normally only confirms the state):
 
-- `qwen3-tts-0.6b` (CustomVoice) y `qwen3-tts-0.6b-base` (Base): el modelo **Base es
-  requerido por las voces clonadas**, incluida la voz de fábrica `default`.
-- `opus-mt-es-en` y `opus-mt-en-es` (traducción) y `parakeet-tdt-v3` (STT).
-- `dpdfnet8` (limpieza de ruido): opcional para arrancar el daemon y necesario para las operaciones que solicitan `--denoise`.
+- `qwen3-tts-0.6b` (CustomVoice) and `qwen3-tts-0.6b-base` (Base): the **Base model is
+  required by cloned voices**, including the factory `default` voice.
+- `opus-mt-es-en` and `opus-mt-en-es` (translation) and `parakeet-tdt-v3` (STT).
+- `dpdfnet8` (noise cleanup): optional for starting the daemon and needed for operations that request `--denoise`.
 
-Advertencias a comunicar:
+Warnings to communicate:
 
-- La selección completa requiere aproximadamente **5,9 GB** de descarga y puede tardar.
-- La descarga es **anónima**: los modelos son repositorios públicos de Hugging
-  Face, no hace falta cuenta y `setup` ignora `HF_TOKEN` y el token de
-  `huggingface-cli login`. Respeta `HF_ENDPOINT`, `HF_HUB_CACHE` y `HF_HOME`.
-- Si `setup` falla, distingue la causa por el código o por el `reason` de
-  `ai-voice-interconnector setup --json`: `network_error` (exit `20`, red o
-  servidor) se resuelve reintentando `setup`; `model_unavailable` (exit `1`,
-  Hugging Face rechazó un modelo fijado) **no** se resuelve reintentando: hace
-  falta una versión del motor que vuelva a fijar el modelo (actualiza el motor
-  con el **Paso 1**).
+- The complete selection needs roughly **5.9 GB** of download and can take a while.
+- The download is **anonymous**: the models are public Hugging Face
+  repositories, no account is needed and `setup` ignores `HF_TOKEN` and the `huggingface-cli login` token. Respect `HF_ENDPOINT`, `HF_HUB_CACHE` and `HF_HOME`.
+- If `setup` fails, distinguish the cause by the code or by the `reason` of
+  `ai-voice-interconnector setup --json`: `network_error` (exit `20`, network or
+  server) is resolved by retrying `setup`; `model_unavailable` (exit `1`,
+  Hugging Face rejected a pinned model) is **not** resolved by retrying: an
+  engine version that pins the model again is needed (update the engine with
+  **Step 1**).
 
-## Paso 3 — Dejar el daemon en marcha
+## Step 3 — Get the daemon running
 
-El plugin narra con `speech say --daemon`, que **usa el daemon y falla si no está levantado** (no lo arranca solo). El daemon mantiene el modelo en memoria, así cada narración empieza a sonar en torno a un segundo y se reproduce mientras el motor la sintetiza.
+The plugin narrates with `speech say --daemon`, which **uses the daemon and fails if it is not up** (it does not start it by itself). The daemon keeps the model in memory, so each narration starts sounding in about a second and plays while the engine synthesizes it.
 
 ```bash
 ai-voice-interconnector daemon start
 ai-voice-interconnector daemon status
 ```
 
-Explica que el daemon queda vivo en segundo plano y sobrevive al cierre de Claude Code (no a un reinicio del equipo). Tras un reinicio no hace falta acción manual: el hook `SessionStart` del plugin lo vuelve a levantar solo en la primera sesión nueva (siempre que la narración esté activada y el modelo en caché). Este arranque durante la instalación es solo para dejarlo caliente ya mismo.
+Explain that the daemon stays alive in the background and survives closing Claude Code (not a machine reboot). After a reboot no manual action is needed: the plugin's `SessionStart` hook raises it again by itself in the first new session (whenever narration is enabled and the model is cached). Starting it during installation is only to have it warm right now.
 
-## Paso 4 — Pre-sintetizar los anuncios
+## Step 4 — Presynthesize the announcements
 
-Con el daemon recién levantado (precondición exacta de este paso), pre-sintetiza los anuncios estáticos del plugin — el acuse de `UserPromptSubmit` («Procesando con Claude») y los fallbacks por evento — para que en cada turno se reproduzcan al instante con `speech play`, sin modelo ni daemon:
+With the daemon just raised (exact precondition of this step), presynthesize the plugin's static announcements — the `UserPromptSubmit` acknowledgement («Procesando con Claude», "Processing with Claude") and the per-event fallbacks — so that on each turn they play instantly with `speech play`, with no model or daemon:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" presynth
 ```
 
-Antes de ejecutarlo, pregunta al usuario si quiere pre-sintetizar también los anuncios de las voces de fábrica `ryan` y `vivian`, para poder elegirlas luego en `/config` → `evolutivex-agents.voice` sin pasos extra. Cada una tarda alrededor de 1 minuto y ocupa alrededor de 1 MB en el almacén del motor. Si no acepta, ejecuta solo el comando de arriba. Si acepta, ejecuta los tres comandos **en este orden**, cada uno con el timeout de la herramienta de shell en 600000 ms:
+Before running it, ask the user whether they also want to presynthesize the announcements of the factory `ryan` and `vivian` voices, so they can later pick them in `/config` → `evolutivex-agents.voice` with no extra steps. Each one takes about 1 minute and occupies about 1 MB in the engine store. If they decline, run only the command above. If they accept, run the three commands **in this order**, each with the shell tool timeout at 600000 ms:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" presynth --voice ryan
@@ -127,122 +124,122 @@ node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" presynth --voice vivian
 node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" presynth
 ```
 
-El daemon mantiene cargada solo la última voz con la que sintetizó, por eso `default` va al final: en una instalación nueva queda caliente para la narración. En una reinstalación, los anuncios de `default` ya existen y `presynth` no los re-sintetiza, así que el daemon puede quedarse con otra voz (por ejemplo, `vivian`) y la primera narración con `default` puede tardar unos segundos más mientras la vuelve a cargar.
+The daemon keeps loaded only the last voice it synthesized with, which is why `default` goes last: on a new installation it stays warm for narration. On a reinstall, `default`'s announcements already exist and `presynth` does not resynthesize them, so the daemon can be left holding another voice (for example, `vivian`) and the first narration with `default` can take a few seconds longer while it reloads it.
 
-Interpreta el resultado de cada comando:
+Interpret each command's result:
 
-- **Exit `0`** → todos los anuncios quedaron pre-sintetizados. Con `--skip-existing`
-  (por defecto en `presynth` sin `--force`), `speech synthesize` sale con exit `0` y
-  `status: "skipped"` en etiquetas ya existentes: es seguro repetir el comando.
-- **Exit final ≠ `0`** → algún anuncio falló. La salida imprime el código interno del
-  motor (`5`, `4`, …) como referencia del motor, **no como diagnóstico del plugin**:
-  un código de fallo por sí solo no demuestra que el sidecar esté corrupto.
-  - `5` (daemon caído) → vuelve al **Paso 3** y reintenta.
-  - `4` (modelo ausente) → vuelve al **Paso 2** (`ai-voice-interconnector setup`) y
-    reintenta.
-  - Si una locución concreta quedó dañada o desactualizada, elimina **solo esa**
-    etiqueta con `ai-voice-interconnector speech remove --label <etiqueta> [--voice <voz>]`
-    y re-ejecuta `presynth`. No uses `cleanup --all` ni `cleanup --synthetic-speech`
-    como primer remedio.
+- **Exit `0`** → all announcements were presynthesized. With `--skip-existing`
+  (the default in `presynth` without `--force`), `speech synthesize` exits with `0` and
+  `status: "skipped"` on already existing labels: it is safe to repeat the command.
+- **Final exit ≠ `0`** → some announcement failed. The output prints the engine's internal
+  code (`5`, `4`, …) as an engine reference, **not as a plugin diagnosis**:
+  a failure code alone does not prove the sidecar is corrupt.
+  - `5` (daemon down) → go back to **Step 3** and retry.
+  - `4` (missing model) → go back to **Step 2** (`ai-voice-interconnector setup`) and
+    retry.
+  - If a specific utterance was damaged or outdated, delete **only that**
+    label with `ai-voice-interconnector speech remove --label <label> [--voice <voice>]`
+    and re-run `presynth`. Do not use `cleanup --all` or `cleanup --synthetic-speech`
+    as the first remedy.
 
-## Paso 4b — Clonar tu voz (opcional)
+## Step 4b — Clone your voice (optional)
 
-Con `default` ya pre-sintetizada, pregunta al usuario si quiere que la narración use **su propia voz**. Si no, sigue al **Paso 5**: `default` queda lista y funcional.
+With `default` already presynthesized, ask the user whether they want narration to use **their own voice**. If not, continue to **Step 5**: `default` is ready and functional.
 
-Si acepta, sigue el flujo `clone` del comando `/evolutivex-agents:voice` (explicación de la referencia y de la privacidad, confirmación, timeout de la herramienta de shell en 600000 ms y `--duration 10` para el micrófono):
+If they accept, follow the `clone` flow of the `/evolutivex-agents:voice` command (reference and privacy explanation, confirmation, shell tool timeout at 600000 ms and `--duration 10` for the microphone):
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" voice clone --display-name "<nombre>" "<ruta.wav>"
-node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" voice clone --display-name "<nombre>" --mic --duration 10
+node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" voice clone --display-name "<name>" "<path.wav>"
+node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" voice clone --display-name "<name>" --mic --duration 10
 ```
 
-La voz se guarda como `custom`, la única voz propia; `--display-name` (opcional) le da un nombre de presentación, por ejemplo el del usuario. Con exit `0`, la voz queda clonada y con sus anuncios pre-sintetizados: indica al usuario que elija `custom` en el selector de `/config` → `evolutivex-agents.voice`. Desde el siguiente evento, la narración usa esa voz.
+The voice is stored as `custom`, the only own voice; `--display-name` (optional) gives it a display name, for example the user's own. On exit `0`, the voice is cloned with its announcements presynthesized: tell the user to pick `custom` in the `/config` → `evolutivex-agents.voice` selector. From the next event, narration uses that voice.
 
-## Paso 5 — Activar la narración, las notificaciones de escritorio y, opcionalmente, el modo LLM
+## Step 5 — Enable narration, desktop notifications and, optionally, LLM mode
 
-1. Asegura que tanto la narración por voz como las notificaciones de escritorio están activas y revisa el estado:
-   - En `/config`, fija `evolutivex-agents.voiceEnabled` y `evolutivex-agents.notificationsEnabled` a `true`.
+1. Make sure both voice narration and desktop notifications are on and review the state:
+   - In `/config`, set `evolutivex-agents.voiceEnabled` and `evolutivex-agents.notificationsEnabled` to `true`.
 
-   Verifica con:
+   Verify with:
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" status
    ```
 
-2. **En Windows**, registra de forma idempotente el AUMID `EvolutiveX.Agents` y el acceso directo en el Menú Inicio para que los toasts muestren el nombre `EvolutiveX Agents` y su icono en la cabecera (a nivel de usuario en `HKCU` y `%APPDATA%`, sin `sudo` ni privilegios de administrador):
+2. **On Windows**, idempotently register the `EvolutiveX.Agents` AUMID and the Start Menu shortcut so toasts show the name `EvolutiveX Agents` and its icon in the header (at user level in `HKCU` and `%APPDATA%`, no `sudo` or administrator privileges):
 
    ```powershell
    node "${CLAUDE_PLUGIN_ROOT}/dist/notification-register.js" --install
    node "${CLAUDE_PLUGIN_ROOT}/dist/notification-register.js" --status
    ```
 
-   `--install` materializa los iconos y el ejecutable de SnoreToast en `branding/` del _state dir_ y apunta el Registro y el `.lnk` a esas copias estables, así que las actualizaciones del plugin no invalidan el registro; este paso solo hace falta para registrarlo por primera vez, repararlo a mano o comprobar su estado.
+   `--install` materializes the icons and the SnoreToast executable in the _state dir_'s `branding/` and points the Registry and the `.lnk` to those stable copies, so plugin updates do not invalidate the registration; this step is only needed to register it for the first time, repair it by hand or check its state.
 
-   En Linux y macOS este paso no es necesario (el notificador nativo aplica el icono directamente).
+   On Linux and macOS this step is not needed (the native notifier applies the icon directly).
 
-3. **Modo de mensajes de voz** (pregunta al usuario su preferencia):
-   - `local` (por defecto, 100 % offline, mensajes simples): en `/config`, fija `evolutivex-agents.messageMode` a `local`.
-   - `llm` (mensajes más elaborados vía Gemini free tier): en `/config`, fija `evolutivex-agents.messageMode` a `llm`.
-4. Si elige `llm`, **advierte sobre privacidad**: contenido de la sesión sale
-   hacia Google (Gemini). La clave es del usuario; guíalo a definirla por
-   variable de entorno, sin escribirla en el chat:
-   - `GEMINI_API_KEY` (Gemini free tier). Se lee solo del entorno; el plugin no
-     la guarda en disco.
-   - Windows (PowerShell, sesión actual): `$env:GEMINI_API_KEY = "..."`.
-     Persistente: `setx GEMINI_API_KEY "..."` o Propiedades del sistema →
-     Variables de entorno.
-   - Linux/macOS (sesión actual): `export GEMINI_API_KEY=...`. Persistente:
-     añadir el `export` a `~/.bashrc` o `~/.zshrc`.
-   - Si la variable se define de forma persistente, hay que abrir una terminal
-     nueva o reiniciar Claude Code para que la sesión la herede. Sin clave,
-     `llm` degrada a `local` de facto.
+3. **Voice message mode** (ask the user their preference):
+   - `local` (default, 100 % offline, simple messages): in `/config`, set `evolutivex-agents.messageMode` to `local`.
+   - `llm` (richer messages via the Gemini free tier): in `/config`, set `evolutivex-agents.messageMode` to `llm`.
+4. If they pick `llm`, **warn about privacy**: session content leaves
+   toward Google (Gemini). The key is the user's; guide them to define it by
+   environment variable, never writing it in the chat:
+   - `GEMINI_API_KEY` (Gemini free tier). It is read only from the environment; the plugin never
+     stores it on disk.
+   - Windows (PowerShell, current session): `$env:GEMINI_API_KEY = "..."`.
+     Persistent: `setx GEMINI_API_KEY "..."` or System Properties →
+     Environment Variables.
+   - Linux/macOS (current session): `export GEMINI_API_KEY=...`. Persistent:
+     add the `export` to `~/.bashrc` or `~/.zshrc`.
+   - If the variable is defined persistently, a new terminal must be opened
+     or Claude Code restarted for the session to inherit it. With no key,
+     `llm` degrades to `local` in practice.
 
-## Paso 6 — Verificación de extremo a extremo
+## Step 6 — End-to-end verification
 
-1. Diagnóstico final: `ai-voice-interconnector doctor --json`. Confirma exit `0` con
-   `failed: []` (todos los entries de `checks` con `ok: true`). Si solo fallan
-   checks de instalación (`install_receipt`, `path_*`, `pending_artifacts`), la
-   narración funciona igual: aplica la distinción del **Paso 0**.
-2. Narración de prueba real (debe sonar audio):
+1. Final diagnosis: `ai-voice-interconnector doctor --json`. Confirm exit `0` with
+   `failed: []` (all `checks` entries with `ok: true`). If only
+   installation checks fail (`install_receipt`, `path_*`, `pending_artifacts`), narration
+   works anyway: apply the **Step 0** distinction.
+2. Real test narration (audio must sound):
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" say "La narración por voz quedó lista"
    ```
 
-3. Reproducción de un anuncio pre-sintetizado (verifica la ruta `speech play` que usará
-   `UserPromptSubmit`): toma un label de la salida del Paso 4 (por ejemplo el de
-   `UserPromptSubmit`, con forma de slug fijo como `voice-user-prompt-submit`) y
-   reprodúcelo con la voz activa (`default`, o la clonada en el **Paso 4b** si
-   el usuario ya la fijó en `/config`):
+3. Playback of a presynthesized announcement (verifies the `speech play` path that
+   `UserPromptSubmit` will use): take a label from the Step 4 output (for example the
+   `UserPromptSubmit` one, shaped as a fixed slug like `voice-user-prompt-submit`) and
+   play it with the active voice (`default`, or the one cloned in **Step 4b** if
+   the user already set it in `/config`):
 
    ```bash
-   ai-voice-interconnector speech play --label <label-del-anuncio> --voice <voz> --json
+   ai-voice-interconnector speech play --label <announcement-label> --voice <voice> --json
    ```
 
-   Debe sonar el anuncio con exit `0`. Un exit `3` tiene cuatro causas, que el
-   campo `reason` del JSON distingue: `speech_not_found` (anuncio no
-   pre-sintetizado para esa voz → `narrate-ctl.js presynth --voice <voz>`);
-   `voice_not_found` (la voz no existe → consulta `narrate-ctl.js voice list` y
-   elige otra en `/config` → `evolutivex-agents.voice`); `no_output_device` (el sistema no
-   tiene salida de audio predeterminada → configúrala;
-   `ai-voice-interconnector devices` la muestra); `audio_backend_unavailable`
-   (falta el backend de audio del sistema, en Linux ALSA/`libasound.so.2`). Un
-   exit `1` con `playback_failed` es un fallo de reproducción.
+   The announcement must sound with exit `0`. Exit `3` has four causes, which the
+   JSON `reason` field distinguishes: `speech_not_found` (announcement not
+   presynthesized for that voice → `narrate-ctl.js presynth --voice <voice>`);
+   `voice_not_found` (the voice does not exist → check `narrate-ctl.js voice list` and
+   pick another in `/config` → `evolutivex-agents.voice`); `no_output_device` (the system has no
+   default audio output → configure it;
+   `ai-voice-interconnector devices` shows it); `audio_backend_unavailable`
+   (the system's audio backend is missing, on Linux ALSA/`libasound.so.2`). Exit
+   `1` with `playback_failed` is a playback failure.
 
-4. Notificación de escritorio de prueba (verifica el canal visual nativo):
+4. Test desktop notification (verifies the native visual channel):
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/dist/notification-cli.js" --event-type SessionStart --message "Notificaciones de escritorio listas" --silent
    ```
 
-   Pregunta al usuario si escuchó las locuciones y vio la notificación de escritorio. Si el audio no sonó:
-   - Reconfirma que el daemon está `running` (Paso 3).
-   - Revisa `worker.log` en el state dir (`narrate-ctl.js status` da la ruta):
-     cada fallo de `speech play` o `speech say` queda registrado con su código y,
-     si el motor informó un `reason` conocido, con su causa y su remedio.
+   Ask the user whether they heard the utterances and saw the desktop notification. If the audio did not sound:
+   - Reconfirm the daemon is `running` (Step 3).
+   - Review `worker.log` in the state dir (`narrate-ctl.js status` gives the path):
+     every `speech play` or `speech say` failure is recorded there with its code and,
+     if the engine reported a known `reason`, with its cause and remedy.
 
-## Cierre
+## Close
 
-Confirma al usuario, en pocas frases, que a partir de ahora **cada sesión de Claude Code narrará por voz y emitirá notificaciones de escritorio automáticamente**: el hook `SessionStart` verifica el entorno y levanta el daemon si hace falta; el canal de voz narra `UserPromptSubmit`, `Stop`, `SubagentStop`, `StopFailure` y `Notification`, mientras el canal de notificaciones muestra toasts silenciosos con icono propio en los 12 eventos del ciclo de vida de forma independiente del motor de voz. El daemon se relevanta solo en la primera sesión tras un reinicio (hook `SessionStart`), así que no hay mantenimiento manual. Recuérdale los controles a demanda de la skill `/evolutivex-agents:narrate` (`status`, `say` y `presynth`); las preferencias se cambian en `/config` → `evolutivex-agents.*`. Explícale que puede narrar con **su propia voz**: la clona con `/evolutivex-agents:voice clone` (o la clonó en el **Paso 4b**) y la activa en `/config` → `evolutivex-agents.voice`; para volver a la predeterminada, fija `default`. Cuéntale también que existe el **transcript enriquecido** (hora de inicio, duración y contadores en vivo en cada bloque del transcript), desactivado por defecto, que se activa en `/config` → `evolutivex-agents.enhancedTranscript`.
+Confirm to the user, in a few sentences, that from now on **every Claude Code session will narrate by voice and emit desktop notifications automatically**: the `SessionStart` hook checks the environment and raises the daemon if needed; the voice channel narrates `UserPromptSubmit`, `Stop`, `SubagentStop`, `StopFailure` and `Notification`, while the notifications channel shows silent toasts with their own icon on the 12 lifecycle events independently of the voice engine. The daemon re-raises itself in the first session after a reboot (`SessionStart` hook), so there is no manual maintenance. Remind them of the on-demand controls of the `/evolutivex-agents:narrate` skill (`status`, `say` and `presynth`); preferences are changed in `/config` → `evolutivex-agents.*`. Tell them they can narrate with **their own voice**: clone it with `/evolutivex-agents:voice clone` (or clone it in **Step 4b**) and activate it in `/config` → `evolutivex-agents.voice`; to return to the default, set `default`. Also tell them about the **enriched transcript** (start time, duration and live counters in each transcript block), off by default, enabled in `/config` → `evolutivex-agents.enhancedTranscript`.
 
-Menciona también el mantenimiento de los anuncios pre-sintetizados: si se borran las locuciones del almacén del motor (`<data_dir>/speech/<voz>/<etiqueta>.wav`), basta re-ejecutar `node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" presynth` con el daemon caliente (es idempotente; los anuncios vigentes no se re-sintetizan). Ten en cuenta que `--synthetic-speech` es una categoría de `cleanup`, no una carpeta. Como los labels son slugs fijos, si en una actualización del plugin **cambia la frase** de un anuncio, `presynth` a secas no lo detecta (el label no cambió): hay que forzar la sobreescritura con `node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" presynth --force`.
+Also mention presynthesized announcement maintenance: if the utterances in the engine store are deleted (`<data_dir>/speech/<voice>/<label>.wav`), just re-run `node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" presynth` with the daemon warm (it is idempotent; current announcements are not resynthesized). Note that `--synthetic-speech` is a `cleanup` category, not a folder. Because labels are fixed slugs, if in a plugin update the **phrase** of an announcement changes, plain `presynth` does not detect it (the label did not change): force the overwrite with `node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" presynth --force`.

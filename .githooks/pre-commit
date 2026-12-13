@@ -1,9 +1,9 @@
 #!/bin/sh
-echo "[pre-commit] Building dist/..."
+echo "[pre-commit] Compilando dist/..."
 npm run build
 if [ $? -ne 0 ]; then
-    echo "[pre-commit] Build failed, aborting commit."
+    echo "[pre-commit] La compilación falló; se aborta el commit."
     exit 1
 fi
 git add plugins/evolutivex-agents/dist/ plugins/evolutivex-agents/vendor/ plugins/evolutivex-agents/LICENSE plugins/evolutivex-agents/NOTICE
-echo "[pre-commit] plugin dist/, vendor/, LICENSE and NOTICE updated and staged."
+echo "[pre-commit] plugin dist/, vendor/, LICENSE y NOTICE actualizados y en el índice."

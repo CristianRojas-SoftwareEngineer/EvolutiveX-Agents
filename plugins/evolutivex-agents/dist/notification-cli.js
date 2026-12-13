@@ -8065,7 +8065,7 @@ function readStringField(payload, key) {
   return void 0;
 }
 function formatStopFailureMessage(payload) {
-  const err = readStringField(payload, "error") ?? "unknown";
+  const err = readStringField(payload, "error") ?? "desconocido";
   let line1 = STOP_FAILURE_ERROR_MAP[err];
   if (!line1) line1 = `Error de API (${err})`;
   const detail = readStringField(payload, "last_assistant_message");

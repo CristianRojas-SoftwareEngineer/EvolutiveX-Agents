@@ -7,8 +7,8 @@
 // Normalización del texto para voz: convierte texto potencialmente con markdown,
 // código y símbolos en texto plano apto para leerse en voz alta. Se aplica tanto
 // a la salida del LLM (los modelos free no siempre obedecen el formato) como al
-// constructor local. Basado en normalize-speech-text del Orchestrator (§4 fila
-// 11) y SIN truncamiento de oraciones, pero con dos desviaciones deliberadas
+// constructor local. Aplica la normalización de normalize-speech-text,
+// SIN truncamiento de oraciones, con dos desviaciones deliberadas
 // del producto: (1) el cuerpo de los bloques de código cercados se descarta, y
 // (2) paréntesis, comillas y guiones se CONSERVAN (no mutilar la frase; si
 // molestan al leerse, se eliminan después).

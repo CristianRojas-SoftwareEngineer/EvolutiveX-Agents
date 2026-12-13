@@ -6,7 +6,7 @@
 
 // La barrera de saneamiento antes de narrar o de enviar texto a un LLM externo:
 // verifica que efectivamente quita lo que dice quitar. Comportamiento portado de
-// normalize-speech-text del Orchestrator (§4 fila 11), con dos desviaciones
+// normalize-speech-text, con dos desviaciones
 // deliberadas del producto: el CUERPO de los bloques de código cercados se
 // descarta (el código en línea sí se conserva), y la whitelist incluye
 // paréntesis, comillas y guiones. SIN truncamiento de oraciones.

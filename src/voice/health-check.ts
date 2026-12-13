@@ -13,7 +13,7 @@
 // `default`, para que clonar y pre-sintetizar funcionen; la narración sigue
 // pidiendo la voz elegida. También escribe la caché de la voz activa para
 // narrate-ctl. El veredicto sale del exit de `doctor --json` más su reporte
-// (failed/checks del contrato vigente); ante un check de recursos fallido, un
+// (failed y checks del reporte); ante un check de recursos fallido, un
 // estado degradado/incierto del daemon o una voz activa fuera de las opciones
 // de /config avisa al usuario con el campo systemMessage del JSON de salida
 // (único mecanismo de aviso portable) y no arranca el daemon. Los checks de

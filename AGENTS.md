@@ -1,6 +1,6 @@
 # AGENTS GUIDELINES
 
-## Tabla de contenidos
+## Table of Contents
 
 - [0. Language & Token Efficiency](#0-language--token-efficiency)
 - [1. Think Before Coding](#1-think-before-coding)
@@ -17,14 +17,22 @@
 **Optimize for clarity externally, efficiency internally.**
 
 - Internal reasoning may be conducted in English to optimize token usage and reduce verbosity.
-- All user-facing responses MUST be in Spanish.
-- Comments generated or modified in source code MUST also be in Spanish.
-- Messages generated for `git commit` MUST also be in Spanish.
+- The language of each element is decided by its layer:
+
+  | Layer                                                                                                                           | Language                                   |
+  | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+  | LLM instruction artifacts: skills, slash commands, references, instruction body and XML blocks                                  | English (token efficiency)                 |
+  | Code identifiers: variables, parameters, functions, tests, types, enum variants, fields, constants, modules, code file names    | English                                    |
+  | Comments, documentation, commit messages, user-facing messages and help texts, string test descriptions                         | Spanish                                    |
+  | Literal test data and machine contracts: JSON keys, `reason` codes, CLI flags, environment variables, events and protocol lines | Keep their current form (do not translate) |
+
+- Comments in code, tests, configuration and scripts MUST be self-contained in Spanish: a comment explains the rule instead of remitting to a section of a specification or to another file. Two exceptions: an end-user error message may refer to the documentation, and the name of the file a function reads or writes is named because the name is part of the operation.
+- Generated plans and reports: the reasoning artifact stays in English; the deliverable to the user is Spanish. Output templates in skills use English placeholders and require Spanish in the delivered output.
 - Exception: keep highly standardized technical terms in English when:
   - translating them adds no value, or
   - translation introduces ambiguity (e.g., "prompt", "token", "runtime", "framework", "API").
 - This exception applies equally to user responses and code comments.
-- Do not mix languages unnecessarily. Default to Spanish unless there is a clear technical reason not to.
+- Do not mix languages unnecessarily: decide the language of each element with the layer table above; for anything it does not cover, default to Spanish unless there is a clear technical reason not to.
 
 <!-- </language_efficiency> -->
 

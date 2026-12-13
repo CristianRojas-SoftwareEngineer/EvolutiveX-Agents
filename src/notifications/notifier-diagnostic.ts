@@ -62,12 +62,15 @@ export async function diagnoseNotifier(
     } catch {
       registro = "ilegible";
     }
+    // El estado sigue siendo el valor máquina del contrato; solo se traduce al mostrarlo.
+    const registroVisible =
+      { partial: "parcial", absent: "ausente" }[registro] ?? registro;
     return {
       available: true,
       detail:
         registro === "registered"
           ? "SnoreToast presente; registro AUMID al día"
-          : `SnoreToast presente; registro AUMID ${registro} (ejecuta notification-register --install para repararlo)`,
+          : `SnoreToast presente; registro AUMID ${registroVisible} (ejecuta notification-register --install para repararlo)`,
     };
   }
   if (platform === "darwin") {

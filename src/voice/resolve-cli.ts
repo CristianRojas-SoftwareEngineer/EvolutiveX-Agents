@@ -24,7 +24,7 @@ const BASE = "ai-voice-interconnector";
 function candidateNames(): string[] {
   if (process.platform !== "win32") return [BASE];
   // En Windows prioriza el .exe (instalador nativo). Los shims .cmd/.bat exigen
-  // shell al ejecutarse (ver runCli/spawnCli, única costura de invocación).
+  // shell al ejecutarse: solo `runCli`/`spawnCli` los lanzan, como única costura de invocación.
   const exts = (process.env.PATHEXT ?? ".EXE;.CMD;.BAT")
     .split(";")
     .map((e) => e.trim())

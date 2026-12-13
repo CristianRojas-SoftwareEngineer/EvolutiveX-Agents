@@ -4,8 +4,8 @@
 // Copyright (c) 2026 Cristián Rojas Arredondo.
 // SPDX-License-Identifier: MPL-2.0
 
-// Decisión pura del health-check contra el contrato vigente de `doctor --json`
-// (DOCTOR.md del tag): emite exactamente un objeto con `failed: string[]` y
+// Decisión pura del health-check contra el contrato de `doctor --json`:
+// emite exactamente un objeto con `failed: string[]` y
 // `checks: {name, ok, detail}[]`; el veredicto sale del exit más el reporte
 // válido, nunca de un campo `status` que el motor no emite. La entrada de la
 // decisión es {exitCode, report} y devuelve healthy | notify | uncertain. Como
@@ -20,7 +20,7 @@ import {
 } from "../src/voice/health-decision.js";
 import { ENGINE_VERSION } from "./helpers.js";
 
-/** Reporte mínimo del contrato vigente (shape congelado desde DOCTOR.md). */
+/** Reporte mínimo del contrato: forma fija con `failed` y `checks`. */
 function healthyReport() {
   return {
     schema_version: "6",

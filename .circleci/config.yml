@@ -69,9 +69,9 @@ jobs:
     steps:
       - checkout
       - run:
-          name: Install Claude Code CLI (pinned << pipeline.parameters.claude_cli_version >>)
+          name: Instalar Claude Code CLI (pineado << pipeline.parameters.claude_cli_version >>)
           command: |
-            echo "[STEP] Install Claude Code CLI (pinned << pipeline.parameters.claude_cli_version >>) - INICIO"
+            echo "[STEP] Instalar Claude Code CLI (pineado << pipeline.parameters.claude_cli_version >>) - INICIO"
             # El validador es local (no hace red ni pide credenciales), pero el
             # CLI sí intentaría actualizar su binario en segundo plano: se
             # bloquea para que el binario no derive durante el run y para que
@@ -100,18 +100,18 @@ jobs:
               echo 'export DISABLE_UPDATES=1'
               echo 'export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1'
             } >> "$BASH_ENV"
-            echo "[STEP] Install Claude Code CLI (pinned << pipeline.parameters.claude_cli_version >>) - FIN"
+            echo "[STEP] Instalar Claude Code CLI (pineado << pipeline.parameters.claude_cli_version >>) - FIN"
       - run:
-          name: Validate plugin manifests (claude plugin validate --strict)
+          name: Validar manifiestos del plugin (claude plugin validate --strict)
           command: |
-            echo "[STEP] Validate plugin manifests (claude plugin validate --strict) - INICIO"
+            echo "[STEP] Validar manifiestos del plugin (claude plugin validate --strict) - INICIO"
             claude plugin validate --strict .
             claude plugin validate --strict ./plugins/evolutivex-agents
-            echo "[STEP] Validate plugin manifests (claude plugin validate --strict) - FIN"
+            echo "[STEP] Validar manifiestos del plugin (claude plugin validate --strict) - FIN"
       - run:
-          name: Verify plugin packaging invariants
+          name: Verificar invariantes de empaquetado del plugin
           command: |
-            echo "[STEP] Verify plugin packaging invariants - INICIO"
+            echo "[STEP] Verificar invariantes de empaquetado del plugin - INICIO"
             node --input-type=module <<'NODE'
             import { existsSync, readFileSync } from "node:fs";
             const fail = (message) => {
@@ -146,13 +146,13 @@ jobs:
             }
             console.log(`Invariantes de empaquetado OK (versión ${pkg.version})`);
             NODE
-            echo "[STEP] Verify plugin packaging invariants - FIN"
+            echo "[STEP] Verificar invariantes de empaquetado del plugin - FIN"
       - run:
-          name: Install dev deps from lockfile (npm ci)
+          name: Instalar dependencias de desarrollo desde el lockfile (npm ci)
           command: |
-            echo "[STEP] Install dev deps from lockfile (npm ci) - INICIO"
+            echo "[STEP] Instalar dependencias de desarrollo desde el lockfile (npm ci) - INICIO"
             npm ci
-            echo "[STEP] Install dev deps from lockfile (npm ci) - FIN"
+            echo "[STEP] Instalar dependencias de desarrollo desde el lockfile (npm ci) - FIN"
       - run:
           name: Tests del transcript enriquecido (npm run test:transcript)
           command: |
@@ -177,45 +177,45 @@ jobs:
           # package-lock.json divergen). La caché guarda ~/.npm (la caché de
           # descargas de npm), no node_modules: npm ci siempre parte de un
           # node_modules limpio, con la caché solo evita re-descargar.
-          name: Install dev deps from lockfile (npm ci)
+          name: Instalar dependencias de desarrollo desde el lockfile (npm ci)
           command: |
-            echo "[STEP] Install dev deps from lockfile (npm ci) - INICIO"
+            echo "[STEP] Instalar dependencias de desarrollo desde el lockfile (npm ci) - INICIO"
             npm ci
-            echo "[STEP] Install dev deps from lockfile (npm ci) - FIN"
+            echo "[STEP] Instalar dependencias de desarrollo desde el lockfile (npm ci) - FIN"
       - save_cache:
           key: npm-v1-{{ arch }}-<< pipeline.parameters.node_version >>-{{ checksum "package-lock.json" }}
           paths:
             - ~/.npm
       - run:
-          name: Typecheck (tsc --noEmit)
+          name: Comprobar tipos (tsc --noEmit)
           command: |
-            echo "[STEP] Typecheck (tsc --noEmit) - INICIO"
+            echo "[STEP] Comprobar tipos (tsc --noEmit) - INICIO"
             npm run typecheck
-            echo "[STEP] Typecheck (tsc --noEmit) - FIN"
+            echo "[STEP] Comprobar tipos (tsc --noEmit) - FIN"
       - run:
-          name: Lint (eslint)
+          name: Ejecutar lint (eslint)
           command: |
-            echo "[STEP] Lint (eslint) - INICIO"
+            echo "[STEP] Ejecutar lint (eslint) - INICIO"
             npm run lint
-            echo "[STEP] Lint (eslint) - FIN"
+            echo "[STEP] Ejecutar lint (eslint) - FIN"
       - run:
-          name: Format check (prettier --check)
+          name: Comprobar formato (prettier --check)
           command: |
-            echo "[STEP] Format check (prettier --check) - INICIO"
+            echo "[STEP] Comprobar formato (prettier --check) - INICIO"
             npm run format:check
-            echo "[STEP] Format check (prettier --check) - FIN"
+            echo "[STEP] Comprobar formato (prettier --check) - FIN"
       - run:
-          name: Check dist/ sincronizado con src/ (no escribe)
+          name: Verificar dist/ sincronizado con src/ (no escribe)
           command: |
-            echo "[STEP] Check dist/ sincronizado con src/ (no escribe) - INICIO"
+            echo "[STEP] Verificar dist/ sincronizado con src/ (no escribe) - INICIO"
             npm run check-dist
-            echo "[STEP] Check dist/ sincronizado con src/ (no escribe) - FIN"
+            echo "[STEP] Verificar dist/ sincronizado con src/ (no escribe) - FIN"
       - run:
-          name: Run node --test suite over tests/
+          name: Ejecutar la suite node --test sobre tests/
           command: |
-            echo "[STEP] Run node --test suite over tests/ - INICIO"
+            echo "[STEP] Ejecutar la suite node --test sobre tests/ - INICIO"
             npm test
-            echo "[STEP] Run node --test suite over tests/ - FIN"
+            echo "[STEP] Ejecutar la suite node --test sobre tests/ - FIN"
 
   test-windows:
     # Ejercita en Windows real las ramas win32 de state-dir.ts (LOCALAPPDATA),
@@ -227,53 +227,53 @@ jobs:
       - run:
           # Pin de Chocolatey (misma política que el motor): un release nuevo
           # de Node no debe romper el job sin cambios en el repo.
-          name: Set up Node via choco (pinned << pipeline.parameters.node_version >>)
+          name: Instalar Node vía choco (pineado << pipeline.parameters.node_version >>)
           command: |
-            Write-Host "[STEP] Set up Node via choco (pinned << pipeline.parameters.node_version >>) - INICIO"
+            Write-Host "[STEP] Instalar Node vía choco (pineado << pipeline.parameters.node_version >>) - INICIO"
             choco install nodejs-lts -y --version=<< pipeline.parameters.node_version >>
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            Write-Host "[STEP] Set up Node via choco (pinned << pipeline.parameters.node_version >>) - FIN"
+            Write-Host "[STEP] Instalar Node vía choco (pineado << pipeline.parameters.node_version >>) - FIN"
       - restore_cache:
           keys:
             - npm-v1-{{ arch }}-<< pipeline.parameters.node_version >>-{{ checksum "package-lock.json" }}
       - run:
           # refreshenv no está disponible en el shell de CircleCI: se invoca
           # npm por la ruta de instalación de Chocolatey.
-          name: Install dev deps from lockfile (npm ci)
+          name: Instalar dependencias de desarrollo desde el lockfile (npm ci)
           command: |
-            Write-Host "[STEP] Install dev deps from lockfile (npm ci) - INICIO"
+            Write-Host "[STEP] Instalar dependencias de desarrollo desde el lockfile (npm ci) - INICIO"
             $env:Path = "C:\Program Files\nodejs;" + $env:Path
             npm ci
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            Write-Host "[STEP] Install dev deps from lockfile (npm ci) - FIN"
+            Write-Host "[STEP] Instalar dependencias de desarrollo desde el lockfile (npm ci) - FIN"
       - save_cache:
           key: npm-v1-{{ arch }}-<< pipeline.parameters.node_version >>-{{ checksum "package-lock.json" }}
           paths:
             - ~\AppData\Local\npm-cache
       - run:
-          name: Typecheck (tsc --noEmit)
+          name: Comprobar tipos (tsc --noEmit)
           command: |
-            Write-Host "[STEP] Typecheck (tsc --noEmit) - INICIO"
+            Write-Host "[STEP] Comprobar tipos (tsc --noEmit) - INICIO"
             $env:Path = "C:\Program Files\nodejs;" + $env:Path
             npm run typecheck
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            Write-Host "[STEP] Typecheck (tsc --noEmit) - FIN"
+            Write-Host "[STEP] Comprobar tipos (tsc --noEmit) - FIN"
       - run:
-          name: Check dist/ sincronizado con src/ (no escribe)
+          name: Verificar dist/ sincronizado con src/ (no escribe)
           command: |
-            Write-Host "[STEP] Check dist/ sincronizado con src/ (no escribe) - INICIO"
+            Write-Host "[STEP] Verificar dist/ sincronizado con src/ (no escribe) - INICIO"
             $env:Path = "C:\Program Files\nodejs;" + $env:Path
             npm run check-dist
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            Write-Host "[STEP] Check dist/ sincronizado con src/ (no escribe) - FIN"
+            Write-Host "[STEP] Verificar dist/ sincronizado con src/ (no escribe) - FIN"
       - run:
-          name: Run node --test suite over tests/
+          name: Ejecutar la suite node --test sobre tests/
           command: |
-            Write-Host "[STEP] Run node --test suite over tests/ - INICIO"
+            Write-Host "[STEP] Ejecutar la suite node --test sobre tests/ - INICIO"
             $env:Path = "C:\Program Files\nodejs;" + $env:Path
             npm test
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            Write-Host "[STEP] Run node --test suite over tests/ - FIN"
+            Write-Host "[STEP] Ejecutar la suite node --test sobre tests/ - FIN"
 
   test-macos:
     # Ejercita en macOS real la rama darwin de state-dir.ts (Application
@@ -291,47 +291,47 @@ jobs:
           # tomar el hash darwin-arm64 de
           # https://nodejs.org/dist/v<versión>/SHASUMS256.txt junto con el
           # pipeline parameter node_version.
-          name: Set up Node from official tarball (pinned << pipeline.parameters.node_version >>, SHA-256 verified)
+          name: Instalar Node desde el tarball oficial (pineado << pipeline.parameters.node_version >>, SHA-256 verificado)
           command: |
-            echo "[STEP] Set up Node from official tarball (pinned << pipeline.parameters.node_version >>) - INICIO"
+            echo "[STEP] Instalar Node desde el tarball oficial (pineado << pipeline.parameters.node_version >>) - INICIO"
             curl -fsSLO "https://nodejs.org/dist/v<< pipeline.parameters.node_version >>/node-v<< pipeline.parameters.node_version >>-darwin-arm64.tar.gz"
             echo "8c039d59f2fec6195e4281ad5b0d02b9a940897b4df7b849c6fb48be6787bba6  node-v<< pipeline.parameters.node_version >>-darwin-arm64.tar.gz" | shasum -a 256 -c -
             tar -xzf "node-v<< pipeline.parameters.node_version >>-darwin-arm64.tar.gz" -C "$HOME"
             echo "export PATH=\"$HOME/node-v<< pipeline.parameters.node_version >>-darwin-arm64/bin:\$PATH\"" >> "$BASH_ENV"
             source "$BASH_ENV"
             node --version
-            echo "[STEP] Set up Node from official tarball (pinned << pipeline.parameters.node_version >>) - FIN"
+            echo "[STEP] Instalar Node desde el tarball oficial (pineado << pipeline.parameters.node_version >>) - FIN"
       - restore_cache:
           keys:
             - npm-v1-{{ arch }}-<< pipeline.parameters.node_version >>-{{ checksum "package-lock.json" }}
       - run:
-          name: Install dev deps from lockfile (npm ci)
+          name: Instalar dependencias de desarrollo desde el lockfile (npm ci)
           command: |
-            echo "[STEP] Install dev deps from lockfile (npm ci) - INICIO"
+            echo "[STEP] Instalar dependencias de desarrollo desde el lockfile (npm ci) - INICIO"
             npm ci
-            echo "[STEP] Install dev deps from lockfile (npm ci) - FIN"
+            echo "[STEP] Instalar dependencias de desarrollo desde el lockfile (npm ci) - FIN"
       - save_cache:
           key: npm-v1-{{ arch }}-<< pipeline.parameters.node_version >>-{{ checksum "package-lock.json" }}
           paths:
             - ~/.npm
       - run:
-          name: Typecheck (tsc --noEmit)
+          name: Comprobar tipos (tsc --noEmit)
           command: |
-            echo "[STEP] Typecheck (tsc --noEmit) - INICIO"
+            echo "[STEP] Comprobar tipos (tsc --noEmit) - INICIO"
             npm run typecheck
-            echo "[STEP] Typecheck (tsc --noEmit) - FIN"
+            echo "[STEP] Comprobar tipos (tsc --noEmit) - FIN"
       - run:
-          name: Check dist/ sincronizado con src/ (no escribe)
+          name: Verificar dist/ sincronizado con src/ (no escribe)
           command: |
-            echo "[STEP] Check dist/ sincronizado con src/ (no escribe) - INICIO"
+            echo "[STEP] Verificar dist/ sincronizado con src/ (no escribe) - INICIO"
             npm run check-dist
-            echo "[STEP] Check dist/ sincronizado con src/ (no escribe) - FIN"
+            echo "[STEP] Verificar dist/ sincronizado con src/ (no escribe) - FIN"
       - run:
-          name: Run node --test suite over tests/
+          name: Ejecutar la suite node --test sobre tests/
           command: |
-            echo "[STEP] Run node --test suite over tests/ - INICIO"
+            echo "[STEP] Ejecutar la suite node --test sobre tests/ - INICIO"
             npm test
-            echo "[STEP] Run node --test suite over tests/ - FIN"
+            echo "[STEP] Ejecutar la suite node --test sobre tests/ - FIN"
 
 workflows:
   verify:

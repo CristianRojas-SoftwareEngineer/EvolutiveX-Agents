@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // Decisión pura del hook de SessionStart contra el contrato de
-// `doctor --json` (DOCTOR.md del tag del motor): el comando emite exactamente
+// `doctor --json`: el comando emite exactamente
 // un objeto JSON con `failed: string[]` y `checks: {name, ok, detail}[]`, y el
 // veredicto sale del exit más el reporte válido —nunca de un campo `status`
 // que el motor no emite. Como `doctor` es integral, la decisión aplica un gate
@@ -51,11 +51,11 @@ const DOCTOR_JSON_HINT =
   "Ejecuta ai-voice-interconnector doctor --json para el detalle.";
 
 /**
- * Checks de recursos de `doctor` (DOCTOR.md del corte verificado): los únicos que
- * impiden calentar el daemon. El resto (`install_receipt`, `path_resolves`,
- * `path_duplicates`, `pending_artifacts` o uno desconocido) es de instalación
- * o ciclo de vida y solo se informa, como pide el §12 del contrato al separar
- * las gates de bootstrap del diagnóstico integral.
+ * Checks de recursos de `doctor`: los únicos que impiden calentar el daemon.
+ * El resto (`install_receipt`, `path_resolves`, `path_duplicates`,
+ * `pending_artifacts` o uno desconocido) es de instalación o ciclo de vida y
+ * solo se informa, porque las gates de bootstrap se separan del diagnóstico
+ * integral.
  */
 const RESOURCE_CHECKS: readonly string[] = [
   "models_provisioned",

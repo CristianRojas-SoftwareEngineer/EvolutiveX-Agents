@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // Interpretación pura de los resultados del motor en las operaciones de voz de
-// narrate-ctl (§9 de docs/specs/VOICE_CLONING.md): el exit da la clase del
+// narrate-ctl: el exit da la clase del
 // error y el `reason` del envelope `--json` su causa fina. Un `reason`
 // desconocido conserva el exit con un mensaje genérico; un hijo no iniciado,
 // terminado por señal o con timeout es un fallo del plugin (exit 1), igual que

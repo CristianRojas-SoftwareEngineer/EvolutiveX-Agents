@@ -1,89 +1,89 @@
 ---
-description: Desinstala EvolutiveX Agents por completo: silencia la sesión, detiene el worker, revoca el registro AUMID de Windows, borra el state dir y desregistra el plugin de Claude Code. Pregunta antes de detener el daemon del motor, que es un componente independiente.
-argument-hint: "(sin argumentos)"
+description: Fully uninstalls EvolutiveX Agents: silences the session, stops the worker, revokes the Windows AUMID registration, deletes the state dir and unregisters the plugin from Claude Code. Asks before stopping the engine daemon, which is an independent component.
+argument-hint: "(no arguments)"
 ---
 
-# Desinstalación guiada de EvolutiveX Agents
+# Guided uninstall of EvolutiveX Agents
 
-Eres el asistente que guía al usuario para desinstalar por completo el plugin **EvolutiveX Agents** (`evolutivex-agents`) de Claude Code: detener su worker de narración, revocar el branding de Windows si lo registró, borrar su directorio de estado y desregistrar el plugin. Ejecuta este procedimiento paso a paso con la herramienta de shell, **informando antes de cada acción** y pidiendo confirmación explícita antes de cualquier paso destructivo.
+You are the assistant guiding the user through fully uninstalling the **EvolutiveX Agents** plugin (`evolutivex-agents`) from Claude Code: stopping its narration worker, revoking the Windows branding if it was registered, deleting its state dir and unregistering the plugin. Run this procedure step by step with the shell tool, **reporting before each action** and asking for explicit confirmation before any destructive step. Always respond to the user in Spanish.
 
-## Reglas de conducta (obligatorias)
+## Rules of conduct (mandatory)
 
-- **Idempotente**: cada paso comprueba si ya está satisfecho y lo salta si es así. Es seguro re-ejecutar el comando.
-- **El daemon de AI Voice-InterConnector es del motor, no del plugin**: no lo detengas salvo que el usuario responda que sí a la pregunta del Paso 3.
-- **Nunca** uses `sudo` ni privilegios de administrador: todo ocurre a nivel de usuario.
+- **Idempotent**: each step checks whether it is already satisfied and skips it if so. It is safe to re-run the command.
+- **The AI Voice-InterConnector daemon belongs to the engine, not the plugin**: do not stop it unless the user answers yes to the question in Step 3.
+- **Never** use `sudo` or administrator privileges: everything happens at user level.
 
-## Paso 0 — Diagnóstico del estado actual
+## Step 0 — Diagnose the current state
 
-1. Muestra el estado del plugin:
+1. Show the plugin status:
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" status
    ```
 
-   Anota la ruta del _state dir_ que imprime: es la que se eliminará en el Paso 2.
+   Note the _state dir_ path it prints: it is the one deleted in Step 2.
 
-2. **En Windows**, consulta el registro AUMID:
+2. **On Windows**, check the AUMID registration:
 
    ```powershell
    node "${CLAUDE_PLUGIN_ROOT}/dist/notification-register.js" --status
    ```
 
-Resume al usuario en una frase qué vas a hacer y pide confirmación para continuar.
+Summarize for the user in one sentence what you are going to do and ask for confirmation to continue.
 
-## Paso 1 — Silenciar la sesión
+## Step 1 — Silence the session
 
-Para que ningún hook vuelva a escribir en el _state dir_ al terminar este turno, indica al usuario que fije en `/config`:
+So that no hook writes to the _state dir_ again when this turn ends, tell the user to set in `/config`:
 
-- `evolutivex-agents.voiceEnabled` a `false`.
-- `evolutivex-agents.notificationsEnabled` a `false`.
-- Si la voz activa es `custom`, que la fije antes a `default` (así la caché de voz no recrea el directorio tras limpiarlo).
+- `evolutivex-agents.voiceEnabled` to `false`.
+- `evolutivex-agents.notificationsEnabled` to `false`.
+- If the active voice is `custom`, to set it to `default` first (so the voice cache does not recreate the directory after cleaning it).
 
-Espera su confirmación: el cambio se aplica desde el siguiente evento, sin reiniciar.
+Wait for their confirmation: the change applies from the next event, without a restart.
 
-## Paso 2 — Limpieza del plugin (`teardown`)
+## Step 2 — Plugin cleanup (`teardown`)
 
-Ejecuta:
+Run:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/dist/narrate-ctl.js" teardown
 ```
 
-Esto vacía la cola de narración pendiente, detiene al worker si sigue vivo, revoca el registro AUMID y el acceso directo de Windows si estaban registrados, y borra el _state dir_ completo (`worker.pid`, `queue/`, logs, caché de voz y `branding/`).
+This empties the pending narration queue, stops the worker if still alive, revokes the AUMID registration and the Windows shortcut if registered, and deletes the complete _state dir_ (`worker.pid`, `queue/`, logs, voice cache and `branding/`).
 
-Si el comando sale con código distinto de 0, traslada el mensaje al usuario y detente: no sigas a los pasos siguientes hasta resolverlo.
+If the command exits with a code other than 0, relay the message to the user and stop: do not continue with the following steps until it is resolved.
 
-## Paso 3 — Daemon del motor (pregunta obligatoria)
+## Step 3 — Engine daemon (mandatory question)
 
-Comprueba el estado del daemon del motor:
+Check the engine daemon state:
 
 ```bash
 ai-voice-interconnector daemon status --json
 ```
 
-- Si está `stopped`, no hay nada que preguntar: continúa al Paso 4.
-- Si está `running`, **pregunta explícitamente al usuario** si desea detenerlo también (`ai-voice-interconnector daemon stop`). Explica que el daemon pertenece al motor AI Voice-InterConnector, que puede seguir usándose sin el plugin, y que detenerlo es irreversible hasta la próxima sesión. Solo ejecútalo si responde que sí.
+- If it is `stopped`, there is nothing to ask: continue to Step 4.
+- If it is `running`, **explicitly ask the user** whether they also want to stop it (`ai-voice-interconnector daemon stop`). Explain that the daemon belongs to the AI Voice-InterConnector engine, that it can keep being used without the plugin, and that stopping it is irreversible until the next session. Run it only if they answer yes.
 
-## Paso 4 — Desregistrar el plugin de Claude Code
+## Step 4 — Unregister the plugin from Claude Code
 
-Ejecuta la desinstalación nativa. Por defecto el scope es `user`; añade `--scope` si el plugin se instaló en otro (compruébalo con `claude plugin list`):
+Run the native uninstall. The default scope is `user`; add `--scope` if the plugin was installed in another one (check with `claude plugin list`):
 
 ```bash
 claude plugin uninstall evolutivex-agents@EvolutiveX-Agents
 ```
 
-Si el usuario ya no quiere conservar el marketplace registrado, ofrece eliminar también el catálogo (esto desinstala cualquier otro plugin instalado desde él):
+If the user no longer wants to keep the marketplace registered, offer to remove the catalog as well (this uninstalls any other plugin installed from it):
 
 ```bash
 claude plugin marketplace remove EvolutiveX-Agents
 ```
 
-## Paso 5 — Verificación
+## Step 5 — Verification
 
-1. `claude plugin list` ya no muestra `evolutivex-agents@EvolutiveX-Agents`.
-2. La ruta del _state dir_ anotada en el Paso 0 ya no existe. Si reaparece tras enviar un mensaje, es que el Paso 1 no se completó: repite el Paso 1 y el Paso 2.
-3. **En Windows**, si la sesión sigue cargando el plugin desde una copia local (`--plugin-dir`), `node "${CLAUDE_PLUGIN_ROOT}/dist/notification-register.js" --status` debe responder `not registered`.
+1. `claude plugin list` no longer shows `evolutivex-agents@EvolutiveX-Agents`.
+2. The _state dir_ path noted in Step 0 no longer exists. If it reappears after sending a message, Step 1 was not completed: repeat Step 1 and Step 2.
+3. **On Windows**, if the session still loads the plugin from a local copy (`--plugin-dir`), `node "${CLAUDE_PLUGIN_ROOT}/dist/notification-register.js" --status` must answer `no registrado`.
 
-## Cierre
+## Close
 
-Confirma al usuario, en pocas frases, que el plugin quedó desinstalado y limpio: sin worker en vuelo, sin registro AUMID en Windows (si lo había registrado) y sin _state dir_. Recuérdale que el motor AI Voice-InterConnector y sus modelos no se tocaron —salvo que haya pedido detener su daemon en el Paso 3— y que para reinstalar el plugin basta repetir `/plugin marketplace add CristianRojas-SoftwareEngineer/EvolutiveX-Agents` y `/plugin install evolutivex-agents@EvolutiveX-Agents`.
+Confirm to the user, in a few sentences, that the plugin was uninstalled and cleaned: no worker in flight, no AUMID registration on Windows (if it had been registered) and no _state dir_. Remind them that the AI Voice-InterConnector engine and its models were not touched —unless they asked to stop its daemon in Step 3— and that reinstalling the plugin only takes repeating `/plugin marketplace add CristianRojas-SoftwareEngineer/EvolutiveX-Agents` and `/plugin install evolutivex-agents@EvolutiveX-Agents`.

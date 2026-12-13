@@ -4,7 +4,7 @@
 // Copyright (c) 2026 Cristián Rojas Arredondo.
 // SPDX-License-Identifier: MPL-2.0
 
-// Interpretación pura de los errores del motor (§9 de la spec de clonado):
+// Interpretación pura de los errores del motor:
 // mensaje por `reason` conservando el exit, mensaje genérico para un `reason`
 // desconocido, JSON inválido y proceso no iniciado, por señal o con timeout
 // como fallos del plugin con exit 1.

@@ -4279,11 +4279,11 @@ async function statusAction() {
   const { registry } = state;
   if (state.status === "absent") {
     process.stdout.write(
-      'not registered. Ejecuta `node "${CLAUDE_PLUGIN_ROOT}/dist/notification-register.js" --install` para habilitar el branding en Windows\n'
+      'no registrado. Ejecuta `node "${CLAUDE_PLUGIN_ROOT}/dist/notification-register.js" --install` para habilitar el branding en Windows\n'
     );
   } else if (state.status === "registered") {
     process.stdout.write(
-      `registered: AppUserModelID="${AUMID}" DisplayName="${DISPLAY_NAME}" (registro + .lnk SnoreToast OK)
+      `registrado: AppUserModelID="${AUMID}" DisplayName="${DISPLAY_NAME}" (registro + .lnk SnoreToast OK)
 `
     );
   } else {
@@ -4293,7 +4293,7 @@ async function statusAction() {
     );
     parts.push(state.lnkExists ? ".lnk: presente" : ".lnk: no presente");
     process.stdout.write(
-      `partially registered (${parts.join("; ")}). Ejecuta --install para reparar.
+      `registrado parcialmente (${parts.join("; ")}). Ejecuta --install para reparar.
 `
     );
   }
@@ -4372,9 +4372,10 @@ async function diagnoseNotifier(platform2 = process.platform, deps = defaultNoti
     } catch {
       registro = "ilegible";
     }
+    const registroVisible = { partial: "parcial", absent: "ausente" }[registro] ?? registro;
     return {
       available: true,
-      detail: registro === "registered" ? "SnoreToast presente; registro AUMID al d\xEDa" : `SnoreToast presente; registro AUMID ${registro} (ejecuta notification-register --install para repararlo)`
+      detail: registro === "registered" ? "SnoreToast presente; registro AUMID al d\xEDa" : `SnoreToast presente; registro AUMID ${registroVisible} (ejecuta notification-register --install para repararlo)`
     };
   }
   if (platform2 === "darwin") {
@@ -4544,7 +4545,7 @@ async function printStatus() {
   const lines = [
     row("preferencias:", "/config \u2192 evolutivex-agents.*"),
     row("voz activa:", describeVoice(readActiveVoice())),
-    row("gemini key:", cfg.geminiApiKey ? "configurada" : "ausente"),
+    row("clave de Gemini:", cfg.geminiApiKey ? "configurada" : "ausente"),
     row("state dir:", stateDir()),
     row(
       "notificador:",

@@ -8,7 +8,7 @@
 // Lo usan la entrada interna `notification-deliver` (desanclada) y la CLI
 // pública; el hook y el aviso de voz llegan a él por el despachador. Este
 // módulo no importa node-notifier ni commander: el adaptador llega como
-// dependencia (ver delivery-runtime.ts), de modo que el despachador puede
+// dependencia, de modo que el despachador puede
 // compartir la serialización sin arrastrar la entrega al bundle del hook.
 import {
   appendRotatingLog,
@@ -138,7 +138,7 @@ function scrubPayloadSecrets(
 /**
  * Entrega la notificación y registra una línea por entrega. Nunca lanza.
  * El registro AUMID no se reconcilia aquí: apunta a copias estables en
- * `stateDir()/branding/` (ver `register.ts`), invariantes entre versiones.
+ * `stateDir()/branding/`, invariantes entre versiones.
  */
 export async function deliver(
   request: DeliveryRequest,

@@ -7,7 +7,7 @@
 // Hook de notificaciones de escritorio del plugin. Independiente del canal de
 // narración por voz, del daemon y del gateway. Decide qué notificación
 // corresponde al evento y la despacha a `notification-deliver.js` sin esperar
-// la entrega (ver dispatcher.ts); toasts silenciosos con el icono del evento
+// la entrega; toasts silenciosos con el icono del evento
 // y el AUMID EvolutiveX.Agents.
 import { loadConfig } from "../lib/config.js";
 import { readStdin } from "../lib/hook-payload.js";

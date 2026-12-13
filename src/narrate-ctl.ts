@@ -107,7 +107,7 @@ async function printStatus(): Promise<void> {
   const lines = [
     row("preferencias:", "/config → evolutivex-agents.*"),
     row("voz activa:", describeVoice(readActiveVoice())),
-    row("gemini key:", cfg.geminiApiKey ? "configurada" : "ausente"),
+    row("clave de Gemini:", cfg.geminiApiKey ? "configurada" : "ausente"),
     row("state dir:", stateDir()),
     row(
       "notificador:",
