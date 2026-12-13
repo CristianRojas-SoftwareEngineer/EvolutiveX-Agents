@@ -3801,7 +3801,7 @@ import {
   unlinkSync as unlinkSync2
 } from "node:fs";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
-import { basename as basename2, join as join7, resolve as resolvePath2 } from "node:path";
+import { basename as basename2, join as join8, resolve as resolvePath2 } from "node:path";
 import { homedir as homedir2 } from "node:os";
 
 // src/notifications/types.ts
@@ -3810,7 +3810,13 @@ var NOTIFICATION_DISPLAY_NAME = "EvolutiveX Agents";
 
 // src/notifications/registry.ts
 import { execFile } from "node:child_process";
+import { join as join6 } from "node:path";
 var REG_KEY_BASE = "HKCU\\Software\\Classes\\AppUserModelId";
+var REG_EXE = join6(
+  process.env.SystemRoot ?? "C:\\Windows",
+  "System32",
+  "reg.exe"
+);
 var EXEC_OPTS = { windowsHide: true };
 var REG_NOT_FOUND_EXIT_CODE = 1;
 var regExecProvider = {
@@ -3825,15 +3831,20 @@ function buildKey(aumid) {
 }
 function execReg(args) {
   return new Promise((resolve, reject) => {
-    regExecProvider.execFile("reg", args, EXEC_OPTS, (err, stdout, stderr) => {
-      const out = typeof stdout === "string" ? stdout : stdout.toString("utf8");
-      const errOut = typeof stderr === "string" ? stderr : stderr.toString("utf8");
-      if (err) {
-        reject(Object.assign(err, { stdout: out, stderr: errOut }));
-        return;
+    regExecProvider.execFile(
+      REG_EXE,
+      args,
+      EXEC_OPTS,
+      (err, stdout, stderr) => {
+        const out = typeof stdout === "string" ? stdout : stdout.toString("utf8");
+        const errOut = typeof stderr === "string" ? stderr : stderr.toString("utf8");
+        if (err) {
+          reject(Object.assign(err, { stdout: out, stderr: errOut }));
+          return;
+        }
+        resolve({ stdout: out, stderr: errOut });
       }
-      resolve({ stdout: out, stderr: errOut });
-    });
+    );
   });
 }
 var REG_SHORTCUT_ENGINE = "ShortcutEngine";
@@ -4040,12 +4051,12 @@ function patchIconLocation(lnk, iconLocation) {
 // src/notifications/snoretoast-shortcut.ts
 import { execFile as execFile2 } from "node:child_process";
 import { existsSync as existsSync3, readFileSync as readFileSync5, unlinkSync, writeFileSync as writeFileSync4 } from "node:fs";
-import { join as join6 } from "node:path";
+import { join as join7 } from "node:path";
 var SHORTCUT_ENGINE_SNORETOAST = "snoretoast";
 function getSnoreToastPath() {
   const root = resolvePluginRoot();
   const suffix = process.arch === "x64" ? "64" : "86";
-  const vendored = join6(
+  const vendored = join7(
     root,
     "vendor",
     "snoreToast",
@@ -4094,8 +4105,8 @@ var snoreToastProvider = {
   installSnoreToastShortcut
 };
 function getLnkPath() {
-  const appData = process.env["APPDATA"] || join7(homedir2(), "AppData", "Roaming");
-  return join7(
+  const appData = process.env["APPDATA"] || join8(homedir2(), "AppData", "Roaming");
+  return join8(
     appData,
     "Microsoft",
     "Windows",
@@ -4105,7 +4116,7 @@ function getLnkPath() {
   );
 }
 function getSourceIconIcoPath() {
-  return join7(
+  return join8(
     resolvePluginRoot(),
     "assets",
     "notifications",
@@ -4113,7 +4124,7 @@ function getSourceIconIcoPath() {
   );
 }
 function getSourceIconPngPath() {
-  return join7(
+  return join8(
     resolvePluginRoot(),
     "assets",
     "notifications",
@@ -4121,13 +4132,13 @@ function getSourceIconPngPath() {
   );
 }
 function getIconIcoPath() {
-  return join7(brandingDir(), "ai-assistant.ico");
+  return join8(brandingDir(), "ai-assistant.ico");
 }
 function getIconPngPath() {
-  return join7(brandingDir(), "ai-assistant.png");
+  return join8(brandingDir(), "ai-assistant.png");
 }
 function getBrandingSnoreToastPath() {
-  return join7(brandingDir(), basename2(snoreToastProvider.getSnoreToastPath()));
+  return join8(brandingDir(), basename2(snoreToastProvider.getSnoreToastPath()));
 }
 function materializeBrandingAssets() {
   try {
@@ -4370,7 +4381,7 @@ if (isEntryPoint) {
 }
 
 // src/notifications/toastify-binary.ts
-import { join as join8 } from "node:path";
+import { join as join9 } from "node:path";
 var TARGETS = {
   "win32/x64": "toastify/windows-x64/toastify.exe",
   "linux/x64": "toastify/linux-x64/toastify",
@@ -4384,7 +4395,7 @@ function toastifyBinaryRelPath(platform2, arch) {
 function resolveToastifyBinary(pluginRoot, platform2 = process.platform, arch = process.arch) {
   const rel = toastifyBinaryRelPath(platform2, arch);
   if (rel === void 0) return void 0;
-  return join8(pluginRoot, "vendor", ...rel.split("/"));
+  return join9(pluginRoot, "vendor", ...rel.split("/"));
 }
 
 // src/notifications/notifier-diagnostic.ts
@@ -4431,7 +4442,7 @@ import {
   statSync as statSync3,
   writeFileSync as writeFileSync5
 } from "node:fs";
-import { join as join9 } from "node:path";
+import { join as join10 } from "node:path";
 var MAX_AGE_MS = 60 * 60 * 1e3;
 function listPendingIn(dir) {
   try {
@@ -4453,7 +4464,7 @@ function listTempFiles() {
 function clearQueue() {
   try {
     for (const name of [...listPending(), ...listTempFiles()]) {
-      rmSync6(join9(queueDir(), name), { force: true });
+      rmSync6(join10(queueDir(), name), { force: true });
     }
   } catch {
   }

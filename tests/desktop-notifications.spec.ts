@@ -191,6 +191,35 @@ test("ToastifyNotificationAdapter en Windows: sin registro al día omite --app-i
     appId: "EvolutiveX.Agents",
   });
   assert.ok(!calls[0]!.args.includes("--app-id"));
+
+  // Con la clave válida aunque el acceso directo no esté al día, sí se pasa.
+  const keyOk = toastifyHarness({
+    readRegistrationState: async () => ({
+      status: "partial",
+      registryOk: true,
+    }),
+  });
+  await keyOk.adapter.notify({
+    title: "Hola",
+    message: "Mundo",
+    appId: "EvolutiveX.Agents",
+  });
+  assert.ok(keyOk.calls[0]!.args.includes("--app-id"));
+
+  // Y si la lectura del registro falló, también: puede existir y haber
+  // fallado solo la lectura en este proceso.
+  const unreadable = toastifyHarness({
+    readRegistrationState: async () => ({
+      status: "partial",
+      registryReadError: "spawn ENOENT",
+    }),
+  });
+  await unreadable.adapter.notify({
+    title: "Hola",
+    message: "Mundo",
+    appId: "EvolutiveX.Agents",
+  });
+  assert.ok(unreadable.calls[0]!.args.includes("--app-id"));
 });
 
 test("ToastifyNotificationAdapter: los errores ajenos colapsan a código cerrado sin el texto del backend", async () => {

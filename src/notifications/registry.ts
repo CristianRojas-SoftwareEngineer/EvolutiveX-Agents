@@ -16,8 +16,18 @@
 //     ShortcutEngine (REG_SZ)      = "snoretoast"
 import { execFile } from "node:child_process";
 import type { ExecFileOptions } from "node:child_process";
+import { join } from "node:path";
 
 const REG_KEY_BASE = "HKCU\\Software\\Classes\\AppUserModelId";
+
+// `reg.exe` por ruta absoluta bajo SystemRoot: el PATH del proceso que
+// entrega puede no incluir System32 (entornos de hook desanclados), y una
+// búsqueda por PATH fallaría con ENOENT aunque el registro exista.
+const REG_EXE = join(
+  process.env.SystemRoot ?? "C:\\Windows",
+  "System32",
+  "reg.exe",
+);
 
 const EXEC_OPTS: ExecFileOptions = { windowsHide: true };
 
@@ -57,16 +67,22 @@ function buildKey(aumid: string): string {
 
 function execReg(args: string[]): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    regExecProvider.execFile("reg", args, EXEC_OPTS, (err, stdout, stderr) => {
-      const out = typeof stdout === "string" ? stdout : stdout.toString("utf8");
-      const errOut =
-        typeof stderr === "string" ? stderr : stderr.toString("utf8");
-      if (err) {
-        reject(Object.assign(err, { stdout: out, stderr: errOut }));
-        return;
-      }
-      resolve({ stdout: out, stderr: errOut });
-    });
+    regExecProvider.execFile(
+      REG_EXE,
+      args,
+      EXEC_OPTS,
+      (err, stdout, stderr) => {
+        const out =
+          typeof stdout === "string" ? stdout : stdout.toString("utf8");
+        const errOut =
+          typeof stderr === "string" ? stderr : stderr.toString("utf8");
+        if (err) {
+          reject(Object.assign(err, { stdout: out, stderr: errOut }));
+          return;
+        }
+        resolve({ stdout: out, stderr: errOut });
+      },
+    );
   });
 }
 

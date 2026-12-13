@@ -16,7 +16,7 @@ import {
   isDeliveryErrorCode,
   type NotificationService,
 } from "./notification-service.js";
-import { readRegistrationState, type RegistrationState } from "./register.js";
+import { readRegistrationState } from "./register.js";
 import { resolveToastifyBinary } from "./toastify-binary.js";
 import {
   NOTIFICATION_DISPLAY_NAME,
@@ -35,7 +35,11 @@ export interface ToastifyNotificationAdapterDeps {
   binaryPath?: string;
   platform?: NodeJS.Platform;
   arch?: string;
-  readRegistrationState?: () => Promise<Pick<RegistrationState, "status">>;
+  readRegistrationState?: () => Promise<{
+    status: string;
+    registryOk?: boolean;
+    registryReadError?: string;
+  }>;
 }
 
 const EXEC_TIMEOUT_MS = 10_000;
@@ -125,7 +129,11 @@ export class ToastifyNotificationAdapter implements NotificationService {
   private readonly platform: NodeJS.Platform;
   private readonly arch: string;
   private readonly depsReadRegistrationState: ToastifyNotificationAdapterDeps["readRegistrationState"];
-  private registrationPromise?: Promise<string>;
+  private registrationPromise?: Promise<{
+    status: string;
+    registryOk?: boolean;
+    registryReadError?: string;
+  }>;
 
   constructor(deps: ToastifyNotificationAdapterDeps = {}) {
     this.executor = deps.executor ?? defaultExecutor;
@@ -149,19 +157,26 @@ export class ToastifyNotificationAdapter implements NotificationService {
   }
 
   /**
-   * En Windows el `--app-id` solo surte efecto con el registro AUMID al día:
-   * con el registro ausente o parcial el sistema descarta el toast en
-   * silencio aunque el proceso salga con 0, así que se omite el flag y el
-   * toast se muestra con la atribución por defecto del sistema.
+   * En Windows el `--app-id` solo surte efecto si la clave del registro
+   * AUMID existe: con el registro ausente el sistema descarta el toast en
+   * silencio aunque el proceso salga con 0. Se pasa el flag con el registro
+   * al día, con la clave válida aunque el acceso directo no lo esté, y
+   * también cuando la lectura del registro falló —el registro puede existir
+   * y lo que falló es leerlo en este proceso—; solo se omite cuando consta
+   * ausente o parcial sin clave válida, y el toast se muestra entonces con
+   * la atribución por defecto del sistema.
    */
   private async shouldUseAppId(payload: NotificationPayload): Promise<boolean> {
     if (this.platform !== "win32" || payload.appId === undefined) return false;
     this.registrationPromise ??= (
       this.depsReadRegistrationState ?? readRegistrationState
-    )()
-      .then((state) => state.status)
-      .catch(() => "absent");
-    return (await this.registrationPromise) === "registered";
+    )().catch(() => ({ status: "absent" as const }));
+    const state = await this.registrationPromise;
+    return (
+      state.status === "registered" ||
+      state.registryOk === true ||
+      state.registryReadError !== undefined
+    );
   }
 
   async notify(payload: NotificationPayload): Promise<void> {

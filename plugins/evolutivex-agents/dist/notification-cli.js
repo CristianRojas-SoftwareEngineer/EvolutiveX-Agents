@@ -3528,7 +3528,7 @@ import {
   unlinkSync as unlinkSync2
 } from "node:fs";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
-import { basename, join as join4, resolve as resolvePath2 } from "node:path";
+import { basename, join as join5, resolve as resolvePath2 } from "node:path";
 import { homedir as homedir2 } from "node:os";
 
 // src/notifications/types.ts
@@ -3537,7 +3537,13 @@ var NOTIFICATION_DISPLAY_NAME = "EvolutiveX Agents";
 
 // src/notifications/registry.ts
 import { execFile } from "node:child_process";
+import { join as join3 } from "node:path";
 var REG_KEY_BASE = "HKCU\\Software\\Classes\\AppUserModelId";
+var REG_EXE = join3(
+  process.env.SystemRoot ?? "C:\\Windows",
+  "System32",
+  "reg.exe"
+);
 var EXEC_OPTS = { windowsHide: true };
 var REG_NOT_FOUND_EXIT_CODE = 1;
 var regExecProvider = {
@@ -3552,15 +3558,20 @@ function buildKey(aumid) {
 }
 function execReg(args) {
   return new Promise((resolve, reject) => {
-    regExecProvider.execFile("reg", args, EXEC_OPTS, (err, stdout, stderr) => {
-      const out = typeof stdout === "string" ? stdout : stdout.toString("utf8");
-      const errOut = typeof stderr === "string" ? stderr : stderr.toString("utf8");
-      if (err) {
-        reject(Object.assign(err, { stdout: out, stderr: errOut }));
-        return;
+    regExecProvider.execFile(
+      REG_EXE,
+      args,
+      EXEC_OPTS,
+      (err, stdout, stderr) => {
+        const out = typeof stdout === "string" ? stdout : stdout.toString("utf8");
+        const errOut = typeof stderr === "string" ? stderr : stderr.toString("utf8");
+        if (err) {
+          reject(Object.assign(err, { stdout: out, stderr: errOut }));
+          return;
+        }
+        resolve({ stdout: out, stderr: errOut });
       }
-      resolve({ stdout: out, stderr: errOut });
-    });
+    );
   });
 }
 var REG_SHORTCUT_ENGINE = "ShortcutEngine";
@@ -3767,12 +3778,12 @@ function patchIconLocation(lnk, iconLocation) {
 // src/notifications/snoretoast-shortcut.ts
 import { execFile as execFile2 } from "node:child_process";
 import { existsSync as existsSync2, readFileSync as readFileSync2, unlinkSync, writeFileSync } from "node:fs";
-import { join as join3 } from "node:path";
+import { join as join4 } from "node:path";
 var SHORTCUT_ENGINE_SNORETOAST = "snoretoast";
 function getSnoreToastPath() {
   const root = resolvePluginRoot();
   const suffix = process.arch === "x64" ? "64" : "86";
-  const vendored = join3(
+  const vendored = join4(
     root,
     "vendor",
     "snoreToast",
@@ -3821,8 +3832,8 @@ var snoreToastProvider = {
   installSnoreToastShortcut
 };
 function getLnkPath() {
-  const appData = process.env["APPDATA"] || join4(homedir2(), "AppData", "Roaming");
-  return join4(
+  const appData = process.env["APPDATA"] || join5(homedir2(), "AppData", "Roaming");
+  return join5(
     appData,
     "Microsoft",
     "Windows",
@@ -3832,7 +3843,7 @@ function getLnkPath() {
   );
 }
 function getSourceIconIcoPath() {
-  return join4(
+  return join5(
     resolvePluginRoot(),
     "assets",
     "notifications",
@@ -3840,7 +3851,7 @@ function getSourceIconIcoPath() {
   );
 }
 function getSourceIconPngPath() {
-  return join4(
+  return join5(
     resolvePluginRoot(),
     "assets",
     "notifications",
@@ -3848,13 +3859,13 @@ function getSourceIconPngPath() {
   );
 }
 function getIconIcoPath() {
-  return join4(brandingDir(), "ai-assistant.ico");
+  return join5(brandingDir(), "ai-assistant.ico");
 }
 function getIconPngPath() {
-  return join4(brandingDir(), "ai-assistant.png");
+  return join5(brandingDir(), "ai-assistant.png");
 }
 function getBrandingSnoreToastPath() {
-  return join4(brandingDir(), basename(snoreToastProvider.getSnoreToastPath()));
+  return join5(brandingDir(), basename(snoreToastProvider.getSnoreToastPath()));
 }
 function materializeBrandingAssets() {
   try {
@@ -4097,7 +4108,7 @@ if (isEntryPoint) {
 }
 
 // src/notifications/toastify-binary.ts
-import { join as join5 } from "node:path";
+import { join as join6 } from "node:path";
 var TARGETS = {
   "win32/x64": "toastify/windows-x64/toastify.exe",
   "linux/x64": "toastify/linux-x64/toastify",
@@ -4111,7 +4122,7 @@ function toastifyBinaryRelPath(platform2, arch) {
 function resolveToastifyBinary(pluginRoot, platform2 = process.platform, arch = process.arch) {
   const rel = toastifyBinaryRelPath(platform2, arch);
   if (rel === void 0) return void 0;
-  return join5(pluginRoot, "vendor", ...rel.split("/"));
+  return join6(pluginRoot, "vendor", ...rel.split("/"));
 }
 
 // src/notifications/toastify-notification-adapter.ts
@@ -4195,15 +4206,20 @@ var ToastifyNotificationAdapter = class {
     return resolved;
   }
   /**
-   * En Windows el `--app-id` solo surte efecto con el registro AUMID al día:
-   * con el registro ausente o parcial el sistema descarta el toast en
-   * silencio aunque el proceso salga con 0, así que se omite el flag y el
-   * toast se muestra con la atribución por defecto del sistema.
+   * En Windows el `--app-id` solo surte efecto si la clave del registro
+   * AUMID existe: con el registro ausente el sistema descarta el toast en
+   * silencio aunque el proceso salga con 0. Se pasa el flag con el registro
+   * al día, con la clave válida aunque el acceso directo no lo esté, y
+   * también cuando la lectura del registro falló —el registro puede existir
+   * y lo que falló es leerlo en este proceso—; solo se omite cuando consta
+   * ausente o parcial sin clave válida, y el toast se muestra entonces con
+   * la atribución por defecto del sistema.
    */
   async shouldUseAppId(payload) {
     if (this.platform !== "win32" || payload.appId === void 0) return false;
-    this.registrationPromise ??= (this.depsReadRegistrationState ?? readRegistrationState)().then((state) => state.status).catch(() => "absent");
-    return await this.registrationPromise === "registered";
+    this.registrationPromise ??= (this.depsReadRegistrationState ?? readRegistrationState)().catch(() => ({ status: "absent" }));
+    const state = await this.registrationPromise;
+    return state.status === "registered" || state.registryOk === true || state.registryReadError !== void 0;
   }
   async notify(payload) {
     const binary = this.resolveBinary();
@@ -4241,7 +4257,7 @@ function createDeliveryDeps() {
 
 // src/notifications/notification-payload.ts
 import { existsSync as existsSync5 } from "node:fs";
-import { join as join6 } from "node:path";
+import { join as join7 } from "node:path";
 
 // src/notifications/event-notification-profile.ts
 var NOTIFICATION_BRAND_TITLE = NOTIFICATION_DISPLAY_NAME;
@@ -4507,7 +4523,7 @@ function resolveNotificationSound(profile, platform2) {
 var DEFAULT_APP_ID = NOTIFICATION_APP_ID;
 var globalFallbackIconProvider = {
   get() {
-    return join6(
+    return join7(
       resolvePluginRoot(),
       "assets",
       "notifications",
