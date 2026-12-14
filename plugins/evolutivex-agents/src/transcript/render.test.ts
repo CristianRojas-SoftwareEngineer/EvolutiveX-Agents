@@ -63,7 +63,29 @@ describe("withTimestamp", () => {
     });
     expect(await headerOf(ui)).toBe(header(0, "UserMessage"));
     expect(await footerOf(ui)).toBeUndefined();
+    expect(JSON.stringify(await ui.drawn())).toContain('"marginTop":-1');
   });
+
+  test(
+    "UserMessage recibido (from): solo la hora y sin absorber margen",
+    ENABLED,
+    async ($, on) => {
+      memStore(on, STORED);
+      engineRender(on);
+      // El prompt inicial del subagente en su vista: llega de otro agente
+      // (`> From main`) y su árbol no trae margen superior propio; absorberlo
+      // con marginTop: -1 le comía la primera línea bajo el header.
+      const ui = await draw($, "UserMessage", "U1", {
+        text: "You are executing…",
+        origin: { kind: "coordinator" },
+        from: { name: "main" },
+        isExpanded: false,
+      });
+      expect(await headerOf(ui)).toBe(header(0, "UserMessage"));
+      expect(await footerOf(ui)).toBeUndefined();
+      expect(JSON.stringify(await ui.drawn())).toContain('"marginTop":0');
+    },
+  );
 
   test("AssistantMessage: 🧠 y margen absorbido", ENABLED, async ($, on) => {
     memStore(on, STORED);

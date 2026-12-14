@@ -186,7 +186,10 @@ function footerTextOf(b: {
 // El margen superior que el engine da a cada mensaje se absorbe con un Box
 // marginTop: -1 alrededor del árbol, para que no quede una fila vacía entre
 // el header y el contenido (los componentes `noMargin` no lo traen y no lo
-// absorben: CommandOutput, el ToolResult de Agent y AssistantMessage en ctrl+o).
+// absorben: CommandOutput, el ToolResult de Agent, AssistantMessage en ctrl+o
+// y los UserMessage recibidos de otro agente —`from` presente, como el prompt
+// inicial del subagente en su vista—, cuya primera línea el -1 comía bajo el
+// header).
 //
 // La hora y el footer de cada bloque los da RESOLVER, que solo lee lo fijado
 // por los hooks de ciclo de vida (o el store en sesiones reanudadas). Lo
