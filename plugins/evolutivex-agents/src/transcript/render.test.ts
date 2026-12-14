@@ -67,18 +67,15 @@ describe("withTimestamp", () => {
   });
 
   test(
-    "UserMessage recibido (from): solo la hora y sin absorber margen",
+    "El prompt inicial del subagente conserva su única línea bajo el marco",
     ENABLED,
     async ($, on) => {
       memStore(on, STORED);
       engineRender(on);
-      // El prompt inicial del subagente en su vista: llega de otro agente
-      // (`> From main`) y su árbol no trae margen superior propio; absorberlo
-      // con marginTop: -1 le comía la primera línea bajo el header.
+      // Claude Code muestra «From main» fuera del bloque y no envía `from`.
       const ui = await draw($, "UserMessage", "U1", {
-        text: "You are executing…",
+        text: "Responde solo LISTO.",
         origin: { kind: "coordinator" },
-        from: { name: "main" },
         isExpanded: false,
       });
       expect(await headerOf(ui)).toBe(header(0, "UserMessage"));

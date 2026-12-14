@@ -637,17 +637,15 @@ var RESOLVER = {
   // 🔌 prompt.submit → turn.start (hooks UserPromptSubmit); hora = envío.
   // Sin turno aún (placeholder), la hora de envío pendiente. Notificaciones
   // de tareas u otros orígenes no humanos solo muestran su hora de creación.
-  // Un mensaje recibido de otro agente (`from`: el prompt inicial del
-  // subagente en su vista, tras la etiqueta `> From main`) no trae margen
-  // superior propio: absorberlo con marginTop: -1 le comía la primera línea
-  // bajo el header, así que va con noMargin.
+  // El prompt inicial del subagente llega como `coordinator`, sin `from`.
+  // Bajo «From main» no hay margen que absorber: el -1 ocultaría la primera línea.
   UserMessage: (e) => {
     if (e.requestId === "placeholder")
       return { time: session.pendingSubmit ?? Date.now() };
-    if (!isUserOrigin(e.props.origin) || e.props.from !== void 0)
+    if (!isUserOrigin(e.props.origin))
       return {
         time: entryFor(e.requestId).time,
-        noMargin: e.props.from !== void 0
+        noMargin: e.props.origin?.kind === "coordinator"
       };
     return { ...entryFor(e.requestId), icon: "\u{1F50C}" };
   },
